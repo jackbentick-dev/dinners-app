@@ -317,13 +317,14 @@ function approvePanel() {
   if (!w.built) {
     if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back my approval'));
     else {
-      buttons.push(h('button', { class: 'btn primary', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve the week'));
+      buttons.push(h('button', { class: 'btn primary', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve dinners and regulars'));
       if (!w.holds[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('hold'), 'On hold until you approve.'); } }, 'Hold off'));
     }
   }
-  var note = w.built ? 'The trolley is built. Changes now go through ' + S.names.p1 + '.'
-    : w.ready ? 'Ready for ' + S.names.p1 + ' to fill the trolley.'
-    : 'One tick is enough. If the other person doesn’t swap or hold by ' + w.deadline + ', the week goes ahead.';
+  var note = w.built ? 'The main order is in the trolley. Anything added now goes on the next order.'
+    : w.ready ? 'Ready to fill the trolley.'
+    : me === 'p2' ? 'Your tick is enough: the week is ready as soon as you approve.'
+    : 'Your tick is enough if ' + S.names.p2 + ' doesn’t swap or hold by ' + w.deadline + '.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
@@ -400,13 +401,14 @@ function fillPanel() {
     : st === 'part filled' ? 'Part filled.'
     : st === 'not filled' ? 'Not filled yet.'
     : f.items.length + f.byHand.length + (f.items.length + f.byHand.length === 1 ? ' product' : ' products') + ', about ' + money(f.total) + '.';
-  var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm). You’ll get a notification when it’s done.'
-    : st === 'filling' ? 'About 10 seconds a product. You’ll get a notification when it’s ready for checkout.'
+  var told = S.who === 'p1' ? ' You’ll get a notification when it’s done.' : ' This panel shows when it’s done.';
+  var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm).' + told
+    : st === 'filling' ? 'About 10 seconds a product.' + told
     : last && last.detail ? last.detail
     : f.order > 1 ? 'Check out the last order first: Coles has one trolley. The Mac adds this one at a person’s pace and stops there.'
     : 'The Mac at home adds it to the Coles trolley at a person’s pace and stops there: the slot, Deliver more and checkout stay with you.';
   var btn = f.pending ? null : h('button', { class: 'btn primary', type: 'button', onclick: function () {
-    act(call('requestFill'), 'Sent to the Mac. You’ll get a notification when it’s filled.');
+    act(call('requestFill'), 'Sent to the Mac.' + told);
   } }, st ? 'Try again' : 'Fill the trolley');
   return h('section', { class: 'panel fill', 'aria-labelledby': 'fiH' },
     h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, f.label || 'Coles trolley'),
@@ -416,7 +418,8 @@ function fillPanel() {
     h('p', { class: 'fine' }, note),
     f.order > 1 && f.total < f.min && !st ? h('p', { class: 'fine' }, h('span', { class: 'pill warn' }, 'Under Coles’ ' + money(f.min).replace('.00', '') + ' minimum'),
       ' Add more to this order, or wait.') : null,
-    f.byHand.length && !st ? h('p', { class: 'fine' }, 'The Mac picks a product for: ' + f.byHand.join(', ') + '.') : null);
+    f.byHand.length && !st ? h('p', { class: 'fine' }, 'The Mac picks a product for: ' + f.byHand.join(', ') + '.') : null,
+    !st ? h('p', { class: 'fine' }, 'Away from the Mac? Order in the Coles app as usual. The agent reads your orders each evening and takes what you bought off the next order.') : null);
 }
 
 function weekPanel() {
