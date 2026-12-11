@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dinners</title>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dinners">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3f4f0">
+<script>
+// The home-screen app: the link (?s=<script id>&k=<private token>) is kept on this phone, so the icon opens straight in.
+(function () {
+  var q = new URLSearchParams(location.search), s = q.get('s'), k = q.get('k');
+  try {
+    if (s && k) localStorage.setItem('dinners-api', JSON.stringify({ s: s, k: k }));
+    else { var v = JSON.parse(localStorage.getItem('dinners-api') || 'null'); if (v) { s = v.s; k = v.k; } }
+  } catch (e) { /* private mode */ }
+  if (s && k) window.DINNERS_API = { s: s, k: k };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+})();
+</script>
+
+<meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #ffffff;
+  --surface: #f3f4f0;          /* one level toward a kitchen bench: stone, not grey */
+  --raised: #ffffff;
+  --border: #e6e7e2;
+  --rule: #eceee8;
+  --control: #d9d9d6;
+  --text: #1f201d;
+  --muted: #62635f;
+  --accent: #1b6e66;
+  --positive-bg: #dcfae5; --positive-ink: #04250e;
+  --warning-bg: #fff4e0; --warning-ink: #7a3e0a;
+  --neutral-bg: #eceee8; --neutral-ink: #3d3d3a;
+  --p1-bg: #e6eef8; --p1-ink: #24508a;
+  --p2-bg: #e4f1e8; --p2-ink: #2c5e3a;
+  --radius-card: 22px;
+  --radius-row: 14px;
+  --gap: 16px;
+  --pad: 20px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 400 15px/1.45 "Instrument Sans", Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.bar { position: sticky; top: 0; z-index: 5; height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface); }
+.mark { font-weight: 600; font-size: 16px; }
+.me { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 48px; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); }
+.head { grid-column: 1 / -1; margin-bottom: 18px; }
+h1 { font: 400 34px/1.08 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin: 0; }
+.sub { margin: 8px 0 0; color: var(--muted); font-size: 15px; max-width: 60ch; }
+
+.panel { grid-column: 1 / -1; background: var(--surface); border-radius: var(--radius-card); padding: var(--pad); min-width: 0; }
+h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.ph { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 12px; }
+@media (max-width: 599px) { .ph { flex-direction: column; } }
+.ph .meta { font-size: 13px; color: var(--muted); }
+
+/* approval: the screen's one question */
+.status { font-size: 22px; line-height: 1.25; margin: 6px 0 16px; letter-spacing: -0.01em; }
+.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.lane { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-row); background: var(--raised); border: 1px solid var(--border); min-height: 56px; }
+.ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 14px; flex: none; }
+.ava.p1 { background: var(--p1-bg); color: var(--p1-ink); }
+.ava.p2 { background: var(--p2-bg); color: var(--p2-ink); }
+.lane b { display: block; font-weight: 500; font-size: 14px; }
+.lane .st { display: block; font-size: 13px; color: var(--muted); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { min-height: 44px; padding: 0 20px; border-radius: 999px; border: 0; cursor: pointer; font-weight: 500; font-size: 15px;
+  transition: transform .12s ease, background-color .12s ease; }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--text); color: #fff; }
+.btn.primary:hover { background: #33342f; }
+.btn.secondary { background: var(--raised); border: 1px solid var(--control); }
+.btn.secondary:hover { background: #fafaf8; }
+.btn[disabled] { opacity: .5; cursor: default; transform: none; }
+.fine { font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+
+/* nights */
+.nights { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.night { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-row); }
+.nrow { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 12px 12px 12px 14px; min-height: 64px; }
+.day { line-height: 1.15; }
+.day b { display: block; font-weight: 600; font-size: 14px; }
+.day span { font-size: 13px; color: var(--muted); }
+.what { min-width: 0; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.what[disabled] { cursor: default; }
+.title { font-size: 16px; font-weight: 500; line-height: 1.3; }
+.title.quiet { color: var(--muted); font-weight: 400; }
+.line2 { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.pill { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; margin: 6px 6px 0 0; background: var(--neutral-bg); color: var(--neutral-ink); }
+.pill.ok { background: var(--positive-bg); color: var(--positive-ink); }
+.pill.warn { background: var(--warning-bg); color: var(--warning-ink); }
+.link { background: none; border: 0; padding: 0 4px; min-height: 44px; min-width: 44px; color: var(--accent); font-weight: 500; cursor: pointer; font-size: 15px; }
+.link:hover { text-decoration: underline; }
+.card { padding: 0 14px 14px 74px; font-size: 14px; }
+.card p { margin: 0 0 8px; }
+.card ul { margin: 0 0 10px; padding-left: 18px; }
+.card table { border-collapse: collapse; width: 100%; margin-bottom: 10px; }
+.card td { padding: 6px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+.card td:nth-child(2) { text-align: right; white-space: nowrap; padding-left: 12px; }
+.card td:nth-child(3) { color: var(--muted); text-align: right; white-space: nowrap; padding-left: 12px; width: 1%; }
+.card a { color: var(--accent); font-weight: 500; }
+
+/* small lists */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); min-height: 52px; }
+.rows li:first-child { border-top: 0; }
+.rows .t { min-width: 0; }
+.rows .t b { font-weight: 500; display: block; }
+.rows .t span { font-size: 13px; color: var(--muted); }
+.two { display: flex; gap: 4px; flex: none; }
+.rows .link { flex: none; white-space: nowrap; }
+.empty { color: var(--muted); font-size: 14px; margin: 0; }
+form.add { display: flex; gap: 8px; margin-bottom: 8px; }
+.field { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--control); background: var(--raised); }
+.field::placeholder { color: #8a8b86; }
+
+.foot { grid-column: 1 / -1; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+
+/* swap sheet */
+.scrim { position: fixed; inset: 0; background: rgba(20, 21, 18, .32); z-index: 20; display: none; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--ground); border-radius: 22px 22px 0 0; max-height: 88vh;
+  display: none; flex-direction: column; box-shadow: 0 -8px 30px rgba(0,0,0,.12); max-width: 640px; margin: 0 auto; } /* taste-skill-ignore: the swap sheet floats */
+.open .scrim { display: block; }
+.open .sheet { display: flex; animation: up .22s ease; }
+@keyframes up { from { transform: translateY(24px); } to { transform: none; } }
+.sh { padding: 18px 20px 10px; flex: none; }
+.sh h2 { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
+.sh .fine { margin-top: 4px; }
+.chips { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 8px 20px 8px; scrollbar-width: none; }
+.chip { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--control); background: var(--raised); cursor: pointer; font-size: 14px; }
+.chip[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #fff; }
+.sbody { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px calc(20px + env(safe-area-inset-bottom)); }
+.pick { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; text-align: left; background: none; border: 0;
+  border-top: 1px solid var(--rule); padding: 12px 0; min-height: 56px; cursor: pointer; }
+.pick:hover .title { color: var(--accent); }
+.pick .cost { font-size: 14px; text-align: right; }
+.pick .cost span { display: block; font-size: 12px; color: var(--muted); }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 14px; }
+.quick .fine { margin: 0 4px 0 0; flex-basis: 100%; }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; background: var(--text); color: #fff;
+  padding: 12px 18px; border-radius: 14px; font-size: 14px; max-width: calc(100% - 40px); box-shadow: 0 8px 24px rgba(0,0,0,.18); display: none; } /* taste-skill-ignore: toast floats */
+.toast.on { display: block; animation: up .2s ease; }
+.busy { opacity: .55; pointer-events: none; transition: opacity .15s; }
+.skeleton { color: var(--muted); }
+
+/* tonight: the cook card at the top of the afternoon */
+.tonight { background: var(--raised); border: 1px solid var(--border); }
+.tonight .big { font: 400 30px/1.1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin: 2px 0 6px; }
+.tonight .card { padding: 0; font-size: 15px; }
+.tonight .card table { margin-top: 4px; }
+.tonight .kids { background: var(--surface); border-radius: var(--radius-row); padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
+.tonight .ahead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; }
+.btn.link-btn { display: inline-flex; align-items: center; text-decoration: none; }
+.fill .count { font-size: 22px; line-height: 1.25; margin: 6px 0 14px; letter-spacing: -0.01em; }
+.fill details { margin-top: 14px; font-size: 14px; }
+.fill summary { cursor: pointer; color: var(--accent); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
+.fill ol { margin: 4px 0 12px; padding-left: 20px; }
+.fill li { margin-bottom: 6px; }
+.offline { grid-column: 1 / -1; font-size: 13px; color: var(--warning-ink); background: var(--warning-bg); border-radius: var(--radius-row); padding: 10px 14px; margin: -8px 0 4px; }
+
+@media (min-width: 900px) {
+  main { padding-top: 56px; }
+  h1 { font-size: 48px; }
+  .approve { grid-column: 1 / span 12; }
+  .week { grid-column: 1 / span 8; grid-row: span 3; align-self: start; }
+  .side { grid-column: 9 / span 4; }
+  .later, .mine { grid-column: span 6; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="bar"><span class="mark">Dinners</span><span class="me" id="me"></span></header>
+<main id="app" aria-live="polite">
+  <div class="head"><h1 id="greet">Dinners</h1><p class="sub skeleton" id="sub">Loading this week…</p></div>
+</main>
+<div id="sheetwrap">
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheet">
+    <div class="sh"><h2 id="sheetTitle"></h2><p class="fine" id="sheetNote"></p>
+      <input class="field" id="search" type="search" placeholder="Search 100 dinners" aria-label="Search dinners" style="width:100%;margin-top:12px"></div>
+    <div class="chips" id="chips" role="group" aria-label="Sort"></div>
+    <div class="sbody" id="sbody"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+var TOKEN = '__TOKEN__';
+var API = window.DINNERS_API || null;   // the home-screen app: {s: script id, k: token}; null when served by Apps Script
+var FILLER = "javascript:(function () { if (window.__df && !window.__df.finished) { alert('Already filling the trolley. Keep this screen open.'); return; } var m = /dinnersfill=([A-Za-z0-9_-]+)/.exec(location.hash) || /dinnersfill=([A-Za-z0-9_-]+)/.exec(sessionStorage.getItem('dinnersfill') || ''); if (!/(^|\\.)coles\\.com\\.au$/.test(location.hostname) || !m) { alert('Open Coles from the Dinners app first (Fill the trolley on Coles), then tap this bookmark.'); return; } sessionStorage.setItem('dinnersfill', 'dinnersfill=' + m[1]); var P; try { P = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { alert('That fill link is damaged. Open it again from the Dinners app.'); return; } history.replaceState(null, '', location.pathname + location.search); var GAP = 8000; var S = window.__df = { done: [], skipped: [], failed: null, finished: false, stop: false }; var box = document.createElement('div'); box.setAttribute('role', 'status'); box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647;' + 'background:rgb(31,32,29);color:rgb(255,255,255);border-radius:16px;padding:14px 16px;font:15px/1.4 -apple-system,system-ui,sans-serif;' + 'box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center'; var msg = document.createElement('div'); msg.style.cssText = 'flex:1;min-width:0'; var btn = document.createElement('button'); btn.textContent = 'Stop'; btn.style.cssText = 'flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:rgb(255,255,255);color:rgb(31,32,29);font:600 15px system-ui'; btn.onclick = function () { if (S.finished) { box.remove(); } else { S.stop = true; btn.textContent = 'Stopping'; } }; box.appendChild(msg); box.appendChild(btn); document.body.appendChild(box); function say(t) { msg.textContent = t; } var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }; function counts() { return Array.prototype.slice.call(document.querySelectorAll('[data-testid=\"header-trolley\"], [data-testid=\"header-trolley-tablet-up\"]')) .map(function (e) { var x = /(\\d+) items?/.exec(e.getAttribute('aria-label') || ''); return x ? +x[1] : null; }) .filter(function (n) { return n !== null; }); } function count() { var c = counts(); return c.length ? Math.max.apply(null, c) : null; } function loginPrompt() { return Array.prototype.slice.call(document.querySelectorAll('[role=dialog]')).some(function (d) { return /log in or sign up/i.test(d.innerText); }); } function tiles() { return Array.prototype.slice.call(document.querySelectorAll('section[data-testid=\"product-tile\"]')); } function idOf(t) { var a = t.querySelector('a[href*=\"/product/\"]'); var x = a && /-(\\d+)$/.exec(a.getAttribute('href')); return x ? x[1] : null; } function tileFor(id) { return tiles().filter(function (t) { return idOf(t) === String(id); }).sort(function (a, b) { return a.innerHTML.length - b.innerHTML.length; })[0]; } function price(t) { var x = /\\$(\\d+\\.\\d\\d)/.exec(t.innerText); return x ? x[1] : ''; } function inTrolley(t) { var inp = t.querySelector('input[type=\"number\"], input[inputmode=\"numeric\"], [data-testid*=\"quantity\"] input'); if (inp && /^\\d+$/.test(inp.value)) return +inp.value; var q = t.querySelector('[data-testid*=\"quantity\"]'); var x = /(\\d+)\\s+in (?:your )?trolley/i.exec(t.innerText) || /^\\s*(\\d+)\\s*$/.exec(q ? q.innerText : ''); return x ? +x[1] : null; } function waitFor(fn, ms) { return new Promise(function (res) { var t0 = Date.now(); (function poll() { var v = fn(); if (v || Date.now() - t0 > ms) { res(v || null); } else { setTimeout(poll, 500); } })(); }); } function report() { var r = { done: S.done, skipped: S.skipped, failed: S.failed, finished: S.finished && !S.stop }; var body = JSON.stringify({ fn: 'trolleyResult', w: P.w, n: P.n, r: JSON.stringify(r) }); var sent = false; try { sent = navigator.sendBeacon('https://script.google.com/macros/s/' + P.s + '/exec', body); } catch (e) { sent = false; } return sent; } (async function () { if (count() === null) { S.failed = { id: '', why: 'trolley count not visible: sign in to Coles first' }; S.finished = true; btn.textContent = 'Close'; say('Sign in to Coles first, then open the link from the Dinners app again.'); return; } var items = P.i; for (var k = 0; k < items.length; k++) { if (S.stop) { S.failed = { id: '', why: 'stopped on the phone' }; break; } var id = String(items[k][0]), qty = +items[k][1] || 1, q = items[k][2] || ''; say('Adding ' + (k + 1) + ' of ' + items.length + ': ' + q + '. Keep this screen on.'); await window.next.router.push('/search/products?q=' + encodeURIComponent(q)); var tile = await waitFor(function () { return tileFor(id); }, 12000); if (!tile) { S.skipped.push([id, 'not in search results']); await sleep(GAP); continue; } var add = tile.querySelector('[data-testid=\"add-to-cart-button\"]'); if (!add && !tile.querySelector('[data-testid=\"plus-btn\"]')) { S.skipped.push([id, 'unavailable']); await sleep(GAP); continue; } var n = 0; if (!add) { var had = inTrolley(tile); if (had === null) { S.skipped.push([id, 'already in trolley (quantity not readable; check by hand)']); await sleep(GAP); continue; } n = had; if (n >= qty) { S.done.push([id, 0, n, price(tile)]); await sleep(GAP); continue; } } var start = n, before = count(), r; if (add) { add.click(); r = await waitFor(function () { return loginPrompt() ? 'login' : count() > before ? 'ok' : null; }, 15000); if (r !== 'ok') { S.failed = { id: id, why: r === 'login' ? 'login prompt' : 'add did not register' }; break; } n = 1; } while (n < qty) { before = count(); var plus = await waitFor(function () { var t = tileFor(id); return t && t.querySelector('[data-testid=\"plus-btn\"]'); }, 5000); if (!plus) { S.failed = { id: id, why: 'no plus button after ' + n }; break; } plus.click(); r = await waitFor(function () { return loginPrompt() ? 'login' : count() > before ? 'ok' : null; }, 15000); if (r !== 'ok') { S.failed = { id: id, why: r === 'login' ? 'login prompt' : 'quantity stuck at ' + n }; break; } n++; await sleep(1500); } if (n > start) S.done.push([id, n - start, start, price(tileFor(id) || tile)]); if (S.failed) break; await sleep(GAP); } S.finished = true; btn.textContent = 'Close'; var sent = report(); sessionStorage.removeItem('dinnersfill'); var line = S.done.length + ' added' + (S.skipped.length ? ', ' + S.skipped.length + ' skipped' : '') + (S.failed ? '. Stopped: ' + S.failed.why + '. Tap Fill again later to finish; it only tops up.' : '.'); say(line + (sent ? ' The app has the result.' : ' The result didn\u2019t reach the app; the trolley is still filled.') + ' Check the trolley, then pick a slot and Deliver more.'); })(); })();";                        // the Fill trolley bookmark (filler.js), filled in by build.py
+var offline = false;
+var S = null;                       // the state from the server
+var open = {};                      // which nights show their cook card
+var sheetFor = null, sortBy = 'fit', query = '';
+
+// ---- server calls (google.script.run, or the preview's stand-in) ----
+function call(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (API) return apiCall(fn, args);
+  if (!window.google) return Promise.reject(new Error('Open your own Dinners link once on this phone to set up the app.'));
+  return new Promise(function (res, rej) {
+    var r = google.script.run.withSuccessHandler(res).withFailureHandler(function (e) { rej(e && e.message ? e : new Error(String(e))); });
+    r[fn].apply(r, [TOKEN].concat(args));
+  });
+}
+
+// The home-screen app talks to the same Apps Script as a JSON API. A text/plain POST needs no CORS preflight.
+function apiCall(fn, args) {
+  var url = 'https://script.google.com/macros/s/' + API.s + '/exec';
+  var req = fn === 'getState' ? fetch(url + '?fn=getState&k=' + encodeURIComponent(API.k), { cache: 'no-store' })
+    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: fn, args: args }) });
+  return req.then(function (r) { return r.json(); }, function () {
+    throw new Error(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.');
+  }).then(function (j) {
+    if (j.error) throw new Error(j.error);
+    offline = false;
+    try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
+    return j.state;
+  });
+}
+
+// ---- tiny DOM helper: strings always go in as text ----
+function h(tag, attrs) {
+  var el = document.createElement(tag);
+  if (attrs) for (var k in attrs) {
+    var v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+  return el;
+}
+function add(el, c) {
+  if (c == null || c === false) return;
+  if (Array.isArray(c)) c.forEach(function (x) { add(el, x); });
+  else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+}
+function money(n) { return n == null ? '–' : '$' + n.toFixed(2); }
+function mins(n) { return n == null ? '' : n + ' min'; }
+function joinDots(parts) { return parts.filter(Boolean).join(' · '); }
+
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast on';
+  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, 3800);
+}
+function act(p, msg) {
+  var app = document.getElementById('app');
+  app.classList.add('busy');
+  return p.then(function (s) { S = s; render(); if (msg) toast(msg); })
+    .catch(function (e) { toast(e.message || 'That didn’t go through. Try again.'); })
+    .then(function () { app.classList.remove('busy'); });
+}
+
+// ---- the screen ----
+function greeting() {
+  var hr = +S.now.slice(11, 13);
+  var hello = (hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening') + ', ' + S.name + '.';
+  var w = S.week, t = S.tonight, fact;
+  if (t && t.kind === 'recipe') fact = 'Tonight it’s ' + t.dinner.charAt(0).toLowerCase() + t.dinner.slice(1) + (t.recipe.minutes ? ', ' + t.recipe.minutes + ' minutes.' : '.');
+  else if (!w.start) fact = 'Next week isn’t planned yet. The planner proposes it on Friday morning.';
+  else if (w.built) fact = 'Next week’s trolley is built.';
+  else if (!w.ticks[S.who] && !w.holds[S.who]) fact = w.title + ' is ready for your look.';
+  else fact = w.title + '.';
+  return [hello, fact];
+}
+
+function render() {
+  var app = document.getElementById('app');
+  app.textContent = '';
+  document.getElementById('me').textContent = '';
+  add(document.getElementById('me'), [h('span', { class: 'ava ' + S.who, 'aria-hidden': 'true' }, S.name[0]), S.name]);
+  var g = greeting();
+  add(app, h('div', { class: 'head' }, h('h1', null, g[0]), h('p', { class: 'sub' }, g[1])));
+  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the week as of ' + offline + '; changes need signal.'));
+  var hr = +S.now.slice(11, 13), cooking = S.tonight && S.tonight.kind === 'recipe' && hr >= 14 && hr < 21;
+  if (cooking || (S.ahead && S.ahead.length && hr >= 14)) add(app, tonightPanel(cooking));
+  if (S.fill && S.fill.can) add(app, fillPanel());
+  if (S.week.start) {
+    add(app, approvePanel());
+    add(app, weekPanel());
+  }
+  if (S.regulars && (S.regulars.on.length || S.regulars.fine.length)) add(app, regularsPanel());
+  add(app, pantryPanel());
+  add(app, ratePanel());
+  if (S.later.length) add(app, laterPanel());
+  add(app, minePanel());
+  add(app, h('p', { class: 'foot' }, 'Changes reach the planner within two hours. Ticks and swaps show here straight away.'));
+}
+
+function approvePanel() {
+  var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
+  function lane(p) {
+    var state = w.ticks[p] ? 'Approved' : w.holds[p] ? 'Asked to hold' : 'Not yet';
+    return h('div', { class: 'lane' }, h('span', { class: 'ava ' + p, 'aria-hidden': 'true' }, S.names[p][0]),
+      h('div', null, h('b', null, S.names[p]), h('span', { class: 'st' }, state)));
+  }
+  var buttons = [];
+  if (!w.built) {
+    if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back my approval'));
+    else {
+      buttons.push(h('button', { class: 'btn primary', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve the week'));
+      if (!w.holds[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('hold'), 'On hold until you approve.'); } }, 'Hold off'));
+    }
+  }
+  var note = w.built ? 'The trolley is built. Changes now go through ' + S.names.p1 + '.'
+    : w.ready ? 'Ready for ' + S.names.p1 + ' to fill the trolley.'
+    : 'One tick is enough. If the other person doesn’t swap or hold by ' + w.deadline + ', the week goes ahead.';
+  return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
+    h('p', { class: 'status' }, w.status + '.'),
+    h('div', { class: 'lanes' }, lane('p1'), lane('p2')),
+    buttons.length ? h('div', { class: 'actions' }, buttons) : null,
+    h('p', { class: 'fine' }, note));
+}
+
+function nightRow(n, opts) {
+  opts = opts || {};
+  var r = n.recipe, isOpen = open[n.date] && r;
+  var parts = n.date.split('-');
+  var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Not planned';
+  var line2 = r ? joinDots([mins(r.minutes), r.cost != null ? money(r.cost) + ' a serve' : '', r.source]) : n.kind === 'planner' ? 'Chosen on Friday' : '';
+  var pills = [];
+  if (r && r.weekend) pills.push(h('span', { class: 'pill' }, 'Weekend cook'));
+  if (r && r.lunch && !opts.compact) pills.push(h('span', { class: 'pill' }, 'Makes ' + S.names.p2 + '’s lunch'));
+  if (opts.warn && n.notes && /third|fourth|fifth|also cooked/.test(n.notes)) pills.push(h('span', { class: 'pill warn' }, n.notes.split('; ').slice(-1)[0]));
+  var action = n.locked ? null : h('button', { class: 'link', onclick: function () { openSheet(n); },
+    'aria-label': (n.kind === 'empty' ? 'Add a dinner for ' : 'Swap ') + n.label }, n.kind === 'empty' || n.kind === 'none' ? 'Add' : 'Swap');
+  var li = h('li', { class: 'night' },
+    h('div', { class: 'nrow' },
+      h('div', { class: 'day' }, h('b', null, n.night.slice(0, 3)), h('span', null, String(+parts[2]))),
+      h('button', { class: 'what', disabled: !r, 'aria-expanded': r ? String(!!isOpen) : null,
+        onclick: function () { open[n.date] = !open[n.date]; render(); } },
+        h('div', { class: 'title' + (r ? '' : ' quiet') }, title), line2 ? h('div', { class: 'line2' }, line2) : null, pills),
+      action));
+  if (isOpen) li.appendChild(cookCard(r));
+  return li;
+}
+
+function cookCard(r) {
+  var c = S.cards[r.id];
+  var box = h('div', { class: 'card' });
+  if (c && c.cook) add(box, h('p', null, c.cook));
+  if (c && c.first.length) add(box, h('ul', null, c.first.map(function (t) { return h('li', null, t); })));
+  if (c && c.use.length) add(box, h('table', null, h('tbody', null, c.use.map(function (u) {
+    return h('tr', null, h('td', null, u.what), h('td', null, u.amount), h('td', null, u.where));
+  }))));
+  if (!c) add(box, h('p', { class: 'empty' }, 'The cook card arrives with the next planner run.'));
+  if (r.link) add(box, h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open the recipe'));
+  return box;
+}
+
+// From 2pm the screen opens on tonight's dinner: the cook card, open, with tomorrow's do-ahead underneath.
+function tonightPanel(cooking) {
+  var t = S.tonight, r = cooking ? t.recipe : null, c = r ? S.cards[r.id] : null;
+  var box = h('section', { class: 'panel tonight', 'aria-labelledby': 'toH' });
+  add(box, h('div', { class: 'ph' }, h('h2', { id: 'toH' }, cooking ? 'Tonight' : 'For tomorrow'),
+    r ? h('span', { class: 'meta' }, joinDots([mins(r.minutes), r.lunch ? 'makes ' + S.names.p2 + '’s lunch' : '', r.source])) : null));
+  if (r) {
+    add(box, h('p', { class: 'big' }, t.dinner));
+    var card = h('div', { class: 'card' });
+    if (c && c.cook) add(card, h('p', null, c.cook));
+    if (c && c.first.length) add(card, h('ul', null, c.first.map(function (x) { return h('li', null, x); })));
+    if (c && c.use.length) add(card, h('table', null, h('tbody', null, c.use.map(function (u) {
+      return h('tr', null, h('td', null, u.what), h('td', null, u.amount), h('td', null, u.where));
+    }))));
+    add(box, card);
+    if (c && c.kids) add(box, h('p', { class: 'kids' }, c.kids));
+    if (r.link) add(box, h('a', { class: 'btn primary link-btn', href: r.link, target: '_blank', rel: 'noopener' }, 'Open the recipe'));
+  }
+  if (S.ahead && S.ahead.length) add(box, h('div', { class: cooking ? 'ahead' : '' },
+    cooking ? h('b', null, 'Before bed, for tomorrow’s ' + S.tomorrow.dinner.charAt(0).toLowerCase() + S.tomorrow.dinner.slice(1)) : h('p', { class: 'big' }, S.tomorrow.dinner),
+    h('ul', null, S.ahead.map(function (x) { return h('li', null, x); }))));
+  return box;
+}
+
+// The filler's panel: the approved week's basket, filled on a phone by the Fill trolley bookmark on coles.com.au.
+function fillPanel() {
+  var f = S.fill, last = f.runs[f.runs.length - 1];
+  var payload = JSON.stringify({ w: S.week.start, n: f.code, s: f.script, i: f.items });
+  var link = 'https://www.coles.com.au/#dinnersfill=' + btoa(unescape(encodeURIComponent(payload))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  var minutes = Math.max(2, Math.round(f.items.length * 11 / 60));
+  var box = h('section', { class: 'panel fill', 'aria-labelledby': 'fiH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, 'Coles trolley'), h('span', { class: 'meta' }, S.week.status)),
+    h('p', { class: 'count' }, f.items.length + (f.items.length === 1 ? ' product, ' : ' products, ') + f.count + (f.count === 1 ? ' item' : ' items') + ', about ' + money(f.total) + '.'),
+    last ? h('p', { class: 'fine', style: 'margin:0 0 12px' }, 'Last fill ' + last.when.slice(11, 16) + ': ' + last.added + ' added' +
+      (last.skipped ? ', ' + last.skipped + ' skipped' : '') + (last.stopped ? ', stopped: ' + last.stopped : '') + (last.recorded ? '.' : '. Being recorded.')) : null,
+    f.script && f.code ? h('a', { class: 'btn primary link-btn', href: link, target: '_blank', rel: 'noopener' }, 'Fill the trolley on Coles')
+      : h('p', { class: 'empty' }, 'The fill link appears once the app is deployed.'),
+    h('p', { class: 'fine' }, 'Opens Coles in Safari. Tap your Fill trolley bookmark there and keep the screen on for about ' + minutes +
+      ' minutes. It adds at a person’s pace and stops at the trolley: the slot, Deliver more and checkout stay with you.'),
+    f.byHand.length ? h('p', { class: 'fine' }, 'Add by hand, no product chosen yet: ' + f.byHand.join(', ') + '.') : null);
+  if (FILLER) {
+    var copy = h('button', { class: 'btn secondary', type: 'button', onclick: function () {
+      navigator.clipboard.writeText(FILLER).then(function () { toast('Copied. Now paste it as the bookmark’s address.'); },
+        function () { toast('Couldn’t copy. Try again.'); });
+    } }, 'Copy the bookmark');
+    add(box, h('details', null, h('summary', null, 'Set up the Fill trolley bookmark (once)'),
+      h('ol', null,
+        h('li', null, 'In Safari, sign in to coles.com.au with the household account.'),
+        h('li', null, 'Tap Share, then Add Bookmark. Name it Fill trolley and save.'),
+        h('li', null, 'Tap Copy the bookmark below.'),
+        h('li', null, 'Open Bookmarks, tap Edit, tap Fill trolley, and replace its address with what you copied.')),
+      copy));
+  }
+  return box;
+}
+
+function weekPanel() {
+  var w = S.week;
+  var off = w.nights.filter(function (n) { return n.kind === 'none'; }).map(function (n) { return n.night; });
+  var meta = joinDots([w.count + (w.count === 1 ? ' dinner' : ' dinners'), off.length ? off.join(', ') + ' off' : '', w.avgCost != null ? 'about ' + money(w.avgCost) + ' a serve' : '']);
+  return h('section', { class: 'panel week', 'aria-labelledby': 'wkH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'wkH' }, 'The week'), h('span', { class: 'meta' }, meta)),
+    h('ul', { class: 'nights' }, w.nights.map(function (n) { return nightRow(n, { warn: true }); })));
+}
+
+function pantryPanel() {
+  var input = h('input', { class: 'field', name: 'item', placeholder: 'Eggs, nappies, olive oil…', 'aria-label': 'Item to add to the order', autocomplete: 'off' });
+  var form = h('form', { class: 'add', onsubmit: function (e) {
+    e.preventDefault();
+    var v = input.value.trim(); if (!v) return;
+    act(call('addRequest', 'pantry', v), v.charAt(0).toUpperCase() + v.slice(1) + ' goes on the next order.');
+  } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Add'));
+  var list = S.pantry.length ? h('ul', { class: 'rows' }, S.pantry.map(function (p) {
+    return h('li', null, h('div', { class: 't' }, h('b', null, p.what), h('span', null, 'Added by ' + p.who)), statusPill(p.status));
+  })) : h('p', { class: 'empty' }, 'Nothing extra this week.');
+  return h('section', { class: 'panel side', 'aria-labelledby': 'paH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'paH' }, 'Add to the order')), form, list);
+}
+
+function regularsPanel() {
+  var R = S.regulars, locked = S.week.built;
+  var n = R.on.filter(function (r) { return !r.pending; }).length;
+  var meta = n + (n === 1 ? ' item' : ' items') + (R.total ? ', about $' + Math.round(R.total) : '');
+  var rows = R.on.map(function (r) {
+    var right = r.pending ? h('span', { class: 'pill' }, 'Taking off')
+      : locked ? null
+      : h('button', { class: 'link', onclick: function () { act(call('addRequest', 'pantry', 'fine for ' + r.name), r.name + ' comes off this order.'); } }, 'We’re fine');
+    return h('li', null, h('div', { class: 't' }, h('b', null, (r.qty > 1 ? r.qty + ' × ' : '') + r.name), h('span', null, r.why)), right);
+  });
+  R.fine.forEach(function (n) {
+    rows.push(h('li', null, h('div', { class: 't' }, h('b', null, n), h('span', null, 'Not on this order')), h('span', { class: 'pill ok' }, 'Fine this week')));
+  });
+  return h('section', { class: 'panel side', 'aria-labelledby': 'reH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'reH' }, 'Regulars on this order'), h('span', { class: 'meta' }, meta)),
+    h('ul', { class: 'rows' }, rows),
+    R.off.length ? h('p', { class: 'fine', style: 'margin:10px 0 0' }, 'Not bought lately, so left off: ' + R.off.join(', ').toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); })
+      + '. Add one below to bring it back.') : null);
+}
+
+function ratePanel() {
+  var rows = S.lastWeek.map(function (n) {
+    var said = S.rated[n.dinner];
+    var right = said ? h('span', { class: 'pill' + (/not again/i.test(said) ? '' : ' ok') }, /not again/i.test(said) ? 'Not again' : 'A hit')
+      : h('div', { class: 'two' },
+        h('button', { class: 'link', onclick: function () { act(call('addRequest', 'rating', n.dinner + ': a hit'), 'Noted: a hit.'); } }, 'A hit'),
+        h('button', { class: 'link', onclick: function () { act(call('addRequest', 'rating', n.dinner + ': not again'), 'Noted. It won’t be planned again.'); } }, 'Not again'));
+    return h('li', null, h('div', { class: 't' }, h('b', null, n.dinner), h('span', null, n.label)), right);
+  });
+  return h('section', { class: 'panel side', 'aria-labelledby': 'raH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'raH' }, 'Last week'), h('span', { class: 'meta' }, 'Only the standouts')),
+    rows.length ? h('ul', { class: 'rows' }, rows) : h('p', { class: 'empty' }, 'Nothing to rate yet.'));
+}
+
+var showLater = false;
+function laterPanel() {
+  var weeks = [];
+  S.later.forEach(function (n) {
+    if (n.night === 'Monday' || !weeks.length) weeks.push({ label: n.label, nights: [] });
+    weeks[weeks.length - 1].nights.push(n);
+  });
+  var picked = S.later.filter(function (n) { return n.kind === 'recipe' || n.kind === 'none'; }).length;
+  var meta = picked ? picked + (picked === 1 ? ' night' : ' nights') + ' set ahead' : 'The planner fills them on Fridays';
+  var body = showLater ? weeks.map(function (w) {
+    return h('div', null, h('p', { class: 'fine', style: 'margin:4px 0 8px' }, 'Week of ' + w.label),
+      h('ul', { class: 'nights', style: 'margin-bottom:12px' }, w.nights.map(function (n) { return nightRow(n, { compact: true }); })));
+  }) : null;
+  return h('section', { class: 'panel later', 'aria-labelledby': 'laH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'laH' }, 'The two weeks after'), h('span', { class: 'meta' }, meta)),
+    body,
+    h('button', { class: 'btn secondary', 'aria-expanded': String(showLater), onclick: function () { showLater = !showLater; render(); } },
+      showLater ? 'Hide' : 'Pick a night ahead'));
+}
+
+function statusPill(s) {
+  if (!s) return h('span', { class: 'pill' }, 'Waiting');
+  if (/^done/.test(s)) return h('span', { class: 'pill ok' }, 'Done');
+  if (/^needs/.test(s)) return h('span', { class: 'pill warn' }, 'With ' + S.names.p1);
+  return h('span', { class: 'pill' }, 'Kept');
+}
+
+function minePanel() {
+  return h('section', { class: 'panel mine', 'aria-labelledby': 'miH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'miH' }, 'Your requests')),
+    S.mine.length ? h('ul', { class: 'rows' }, S.mine.map(function (m) {
+      return h('li', null, h('div', { class: 't' }, h('b', null, m.what), h('span', null, joinDots([m.kind, m.when.slice(5).replace('-', '/')]))),
+        statusPill(m.status));
+    })) : h('p', { class: 'empty' }, 'Nothing sent yet.'));
+}
+
+// ---- swap sheet ----
+var SORTS = [['fit', 'Best fit'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
+function openSheet(n) {
+  sheetFor = n; query = ''; sortBy = (n.night === 'Sunday' || n.night === 'Saturday' || n.night === 'Friday') ? 'slow' : 'fit';
+  document.getElementById('search').value = '';
+  document.getElementById('sheetTitle').textContent = (n.kind === 'empty' || n.kind === 'none' ? 'Dinner for ' : 'Swap ') + n.label;
+  var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
+  document.getElementById('sheetNote').textContent = inWeek && (S.week.ticks.p1 || S.week.ticks.p2)
+    ? 'Changing a dinner this week clears both approvals.' : 'Now: ' + (n.dinner || 'not planned') + '.';
+  document.body.classList.add('open');
+  renderSheet();
+  setTimeout(function () { document.getElementById('search').focus({ preventScroll: true }); }, 60);
+}
+function closeSheet() { document.body.classList.remove('open'); sheetFor = null; }
+document.getElementById('scrim').addEventListener('click', closeSheet);
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetFor) closeSheet(); });
+document.getElementById('search').addEventListener('input', function (e) { query = e.target.value.toLowerCase(); renderSheet(); });
+
+function choose(value, msg) {
+  var n = sheetFor; closeSheet();
+  act(call('setDinner', n.date, value), msg);
+}
+function renderSheet() {
+  var n = sheetFor, chips = document.getElementById('chips'), body = document.getElementById('sbody');
+  chips.textContent = ''; body.textContent = '';
+  SORTS.forEach(function (s) {
+    add(chips, h('button', { class: 'chip', 'aria-pressed': String(sortBy === s[0]), onclick: function () { sortBy = s[0]; renderSheet(); } }, s[1]));
+  });
+  var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
+  var quick = h('div', { class: 'quick' });
+  if (n.kind !== 'none') add(quick, h('button', { class: 'chip', onclick: function () { choose('No dinner', n.night + ': no dinner.'); } }, 'No dinner this night'));
+  if (inWeek && n.kind === 'recipe') {
+    add(quick, h('p', { class: 'fine' }, 'Or let the planner find something:'));
+    ['quicker', 'cheaper', 'healthier'].forEach(function (w) {
+      add(quick, h('button', { class: 'chip', onclick: function () {
+        var d = n; closeSheet(); act(call('addRequest', 'swap', d.night + ': something ' + w), 'Asked the planner for something ' + w + ' on ' + d.night + '.');
+      } }, w.charAt(0).toUpperCase() + w.slice(1)));
+    });
+  }
+  if (!inWeek && n.kind !== 'planner') add(quick, h('button', { class: 'chip', onclick: function () { choose('Planner picks', 'The planner will choose ' + n.label + '.'); } }, 'Let the planner choose'));
+  add(body, quick);
+
+  var taken = {};
+  S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night; });
+  var list = S.recipes.filter(function (r) {
+    return r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
+      && (sortBy !== 'slow' || r.weekend);
+  });
+  var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return r.cost == null ? 99 : r.cost; },
+    healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return r.minutes || 0; },
+    fit: function (r) { return -((r.health || 0) + (r.price || 0) + (r.ease || 0)); } }[sortBy];
+  list.sort(function (a, b) { return key(a) - key(b) || a.title.localeCompare(b.title); });
+  if (!list.length) add(body, h('p', { class: 'empty' }, 'No dinners match.'));
+  list.slice(0, 60).forEach(function (r) {
+    add(body, h('button', { class: 'pick', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
+      h('div', null, h('div', { class: 'title' }, r.title),
+        h('div', { class: 'line2' }, joinDots([mins(r.minutes), r.protein, taken[r.title] ? 'already on ' + taken[r.title] : '', r.weekend ? 'weekend cook' : '']))),
+      h('div', { class: 'cost' }, money(r.cost), h('span', null, 'a serve'))));
+  });
+}
+
+// ---- start ----
+function load() {
+  call('getState').then(function (s) { S = s; offline = false; render(); })
+    .catch(function (e) {
+      if (S) { offline = S.now.slice(11, 16) + ' on ' + S.today; render(); return; }
+      document.getElementById('sub').textContent = e.message || 'Couldn’t load. Pull down to try again.';
+    });
+}
+if (API) try {                                       // open instantly on the last state, then refresh
+  var saved = JSON.parse(localStorage.getItem('dinners-state') || 'null');
+  if (saved && saved.who) { S = saved; render(); }
+} catch (e) { /* no saved state */ }
+document.addEventListener('visibilitychange', function () { if (!document.hidden && S && !sheetFor) load(); });
+load();
+</script>
+</body>
+</html>
