@@ -172,10 +172,6 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
 .tonight .ahead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; }
 .btn.link-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .fill .count { font-size: 22px; line-height: 1.25; margin: 6px 0 14px; letter-spacing: -0.01em; }
-.fill details { margin-top: 14px; font-size: 14px; }
-.fill summary { cursor: pointer; color: var(--accent); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
-.fill ol { margin: 4px 0 12px; padding-left: 20px; }
-.fill li { margin-bottom: 6px; }
 .offline { grid-column: 1 / -1; font-size: 13px; color: var(--warning-ink); background: var(--warning-bg); border-radius: var(--radius-row); padding: 10px 14px; margin: -8px 0 4px; }
 
 @media (min-width: 900px) {
@@ -208,7 +204,6 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
 <script>
 var TOKEN = '__TOKEN__';
 var API = window.DINNERS_API || null;   // the home-screen app: {s: script id, k: token}; null when served by Apps Script
-var FILLER = "javascript:(function () { if (window.__df && !window.__df.finished) { alert('Already filling the trolley. Keep this screen open.'); return; } var m = /dinnersfill=([A-Za-z0-9_-]+)/.exec(location.hash) || /dinnersfill=([A-Za-z0-9_-]+)/.exec(sessionStorage.getItem('dinnersfill') || ''); if (!/(^|\\.)coles\\.com\\.au$/.test(location.hostname) || !m) { alert('Open Coles from the Dinners app first (Fill the trolley on Coles), then tap this bookmark.'); return; } sessionStorage.setItem('dinnersfill', 'dinnersfill=' + m[1]); var P; try { P = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { alert('That fill link is damaged. Open it again from the Dinners app.'); return; } history.replaceState(null, '', location.pathname + location.search); var GAP = 8000; var S = window.__df = { done: [], skipped: [], failed: null, finished: false, stop: false }; var box = document.createElement('div'); box.setAttribute('role', 'status'); box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483647;' + 'background:rgb(31,32,29);color:rgb(255,255,255);border-radius:16px;padding:14px 16px;font:15px/1.4 -apple-system,system-ui,sans-serif;' + 'box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center'; var msg = document.createElement('div'); msg.style.cssText = 'flex:1;min-width:0'; var btn = document.createElement('button'); btn.textContent = 'Stop'; btn.style.cssText = 'flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:rgb(255,255,255);color:rgb(31,32,29);font:600 15px system-ui'; btn.onclick = function () { if (S.finished) { box.remove(); } else { S.stop = true; btn.textContent = 'Stopping'; } }; box.appendChild(msg); box.appendChild(btn); document.body.appendChild(box); function say(t) { msg.textContent = t; } var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }; function counts() { return Array.prototype.slice.call(document.querySelectorAll('[data-testid=\"header-trolley\"], [data-testid=\"header-trolley-tablet-up\"]')) .map(function (e) { var x = /(\\d+) items?/.exec(e.getAttribute('aria-label') || ''); return x ? +x[1] : null; }) .filter(function (n) { return n !== null; }); } function count() { var c = counts(); return c.length ? Math.max.apply(null, c) : null; } function loginPrompt() { return Array.prototype.slice.call(document.querySelectorAll('[role=dialog]')).some(function (d) { return /log in or sign up/i.test(d.innerText); }); } function tiles() { return Array.prototype.slice.call(document.querySelectorAll('section[data-testid=\"product-tile\"]')); } function idOf(t) { var a = t.querySelector('a[href*=\"/product/\"]'); var x = a && /-(\\d+)$/.exec(a.getAttribute('href')); return x ? x[1] : null; } function tileFor(id) { return tiles().filter(function (t) { return idOf(t) === String(id); }).sort(function (a, b) { return a.innerHTML.length - b.innerHTML.length; })[0]; } function price(t) { var x = /\\$(\\d+\\.\\d\\d)/.exec(t.innerText); return x ? x[1] : ''; } function inTrolley(t) { var inp = t.querySelector('input[type=\"number\"], input[inputmode=\"numeric\"], [data-testid*=\"quantity\"] input'); if (inp && /^\\d+$/.test(inp.value)) return +inp.value; var q = t.querySelector('[data-testid*=\"quantity\"]'); var x = /(\\d+)\\s+in (?:your )?trolley/i.exec(t.innerText) || /^\\s*(\\d+)\\s*$/.exec(q ? q.innerText : ''); return x ? +x[1] : null; } function waitFor(fn, ms) { return new Promise(function (res) { var t0 = Date.now(); (function poll() { var v = fn(); if (v || Date.now() - t0 > ms) { res(v || null); } else { setTimeout(poll, 500); } })(); }); } function report() { var r = { done: S.done, skipped: S.skipped, failed: S.failed, finished: S.finished && !S.stop }; var body = JSON.stringify({ fn: 'trolleyResult', w: P.w, n: P.n, r: JSON.stringify(r) }); var sent = false; try { sent = navigator.sendBeacon('https://script.google.com/macros/s/' + P.s + '/exec', body); } catch (e) { sent = false; } return sent; } (async function () { if (count() === null) { S.failed = { id: '', why: 'trolley count not visible: sign in to Coles first' }; S.finished = true; btn.textContent = 'Close'; say('Sign in to Coles first, then open the link from the Dinners app again.'); return; } var items = P.i; for (var k = 0; k < items.length; k++) { if (S.stop) { S.failed = { id: '', why: 'stopped on the phone' }; break; } var id = String(items[k][0]), qty = +items[k][1] || 1, q = items[k][2] || ''; say('Adding ' + (k + 1) + ' of ' + items.length + ': ' + q + '. Keep this screen on.'); await window.next.router.push('/search/products?q=' + encodeURIComponent(q)); var tile = await waitFor(function () { return tileFor(id); }, 12000); if (!tile) { S.skipped.push([id, 'not in search results']); await sleep(GAP); continue; } var add = tile.querySelector('[data-testid=\"add-to-cart-button\"]'); if (!add && !tile.querySelector('[data-testid=\"plus-btn\"]')) { S.skipped.push([id, 'unavailable']); await sleep(GAP); continue; } var n = 0; if (!add) { var had = inTrolley(tile); if (had === null) { S.skipped.push([id, 'already in trolley (quantity not readable; check by hand)']); await sleep(GAP); continue; } n = had; if (n >= qty) { S.done.push([id, 0, n, price(tile)]); await sleep(GAP); continue; } } var start = n, before = count(), r; if (add) { add.click(); r = await waitFor(function () { return loginPrompt() ? 'login' : count() > before ? 'ok' : null; }, 15000); if (r !== 'ok') { S.failed = { id: id, why: r === 'login' ? 'login prompt' : 'add did not register' }; break; } n = 1; } while (n < qty) { before = count(); var plus = await waitFor(function () { var t = tileFor(id); return t && t.querySelector('[data-testid=\"plus-btn\"]'); }, 5000); if (!plus) { S.failed = { id: id, why: 'no plus button after ' + n }; break; } plus.click(); r = await waitFor(function () { return loginPrompt() ? 'login' : count() > before ? 'ok' : null; }, 15000); if (r !== 'ok') { S.failed = { id: id, why: r === 'login' ? 'login prompt' : 'quantity stuck at ' + n }; break; } n++; await sleep(1500); } if (n > start) S.done.push([id, n - start, start, price(tileFor(id) || tile)]); if (S.failed) break; await sleep(GAP); } S.finished = true; btn.textContent = 'Close'; var sent = report(); sessionStorage.removeItem('dinnersfill'); var line = S.done.length + ' added' + (S.skipped.length ? ', ' + S.skipped.length + ' skipped' : '') + (S.failed ? '. Stopped: ' + S.failed.why + '. Tap Fill again later to finish; it only tops up.' : '.'); say(line + (sent ? ' The app has the result.' : ' The result didn\u2019t reach the app; the trolley is still filled.') + ' Check the trolley, then pick a slot and Deliver more.'); })(); })();";                        // the Fill trolley bookmark (filler.js), filled in by build.py
 var offline = false;
 var S = null;                       // the state from the server
 var open = {};                      // which nights show their cook card
@@ -397,36 +392,28 @@ function tonightPanel(cooking) {
   return box;
 }
 
-// The filler's panel: the approved week's basket, filled on a phone by the Fill trolley bookmark on coles.com.au.
+// The filler's panel, once the week is ready: ask the Mac at home to fill the Coles trolley, and follow it.
 function fillPanel() {
-  var f = S.fill, last = f.runs[f.runs.length - 1];
-  var payload = JSON.stringify({ w: S.week.start, n: f.code, s: f.script, i: f.items });
-  var link = 'https://www.coles.com.au/#dinnersfill=' + btoa(unescape(encodeURIComponent(payload))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  var minutes = Math.max(2, Math.round(f.items.length * 11 / 60));
-  var box = h('section', { class: 'panel fill', 'aria-labelledby': 'fiH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, 'Coles trolley'), h('span', { class: 'meta' }, S.week.status)),
-    h('p', { class: 'count' }, f.items.length + (f.items.length === 1 ? ' product, ' : ' products, ') + f.count + (f.count === 1 ? ' item' : ' items') + ', about ' + money(f.total) + '.'),
-    last ? h('p', { class: 'fine', style: 'margin:0 0 12px' }, 'Last fill ' + last.when.slice(11, 16) + ': ' + last.added + ' added' +
-      (last.skipped ? ', ' + last.skipped + ' skipped' : '') + (last.stopped ? ', stopped: ' + last.stopped : '') + (last.recorded ? '.' : '. Being recorded.')) : null,
-    f.script && f.code ? h('a', { class: 'btn primary link-btn', href: link, target: '_blank', rel: 'noopener' }, 'Fill the trolley on Coles')
-      : h('p', { class: 'empty' }, 'The fill link appears once the app is deployed.'),
-    h('p', { class: 'fine' }, 'Opens Coles in Safari. Tap your Fill trolley bookmark there and keep the screen on for about ' + minutes +
-      ' minutes. It adds at a person’s pace and stops at the trolley: the slot, Deliver more and checkout stay with you.'),
-    f.byHand.length ? h('p', { class: 'fine' }, 'Add by hand, no product chosen yet: ' + f.byHand.join(', ') + '.') : null);
-  if (FILLER) {
-    var copy = h('button', { class: 'btn secondary', type: 'button', onclick: function () {
-      navigator.clipboard.writeText(FILLER).then(function () { toast('Copied. Now paste it as the bookmark’s address.'); },
-        function () { toast('Couldn’t copy. Try again.'); });
-    } }, 'Copy the bookmark');
-    add(box, h('details', null, h('summary', null, 'Set up the Fill trolley bookmark (once)'),
-      h('ol', null,
-        h('li', null, 'In Safari, sign in to coles.com.au with the household account.'),
-        h('li', null, 'Tap Share, then Add Bookmark. Name it Fill trolley and save.'),
-        h('li', null, 'Tap Copy the bookmark below.'),
-        h('li', null, 'Open Bookmarks, tap Edit, tap Fill trolley, and replace its address with what you copied.')),
-      copy));
-  }
-  return box;
+  var f = S.fill, last = f.last, st = last ? last.status : '';
+  var head = st === 'requested' ? 'Waiting for the Mac.'
+    : st === 'filling' ? 'Filling now on the Mac.'
+    : st === 'part filled' ? 'Part filled.'
+    : st === 'not filled' ? 'Not filled yet.'
+    : f.items.length + f.byHand.length + ' products, about ' + money(f.total) + '.';
+  var note = st === 'requested' ? 'It starts within 15 minutes of the Mac being awake at home with Chrome open, on Saturday and Sunday mornings. You’ll get a notification when it’s done.'
+    : st === 'filling' ? 'About 10 seconds a product. You’ll get a notification when it’s ready for checkout.'
+    : last && last.detail ? last.detail
+    : 'The Mac at home adds it to the Coles trolley at a person’s pace and stops there: the slot, Deliver more and checkout stay with you.';
+  var btn = f.pending ? null : h('button', { class: 'btn primary', type: 'button', onclick: function () {
+    act(call('requestFill'), 'Sent to the Mac. You’ll get a notification when it’s filled.');
+  } }, st ? 'Try again' : 'Fill the trolley');
+  return h('section', { class: 'panel fill', 'aria-labelledby': 'fiH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, 'Coles trolley'),
+      h('span', { class: 'meta' }, joinDots([f.count + f.byHand.length + ' items', last ? 'asked ' + last.when.slice(11, 16) : '']))),
+    h('p', { class: 'count' }, head),
+    btn ? h('div', { class: 'actions' }, btn) : null,
+    h('p', { class: 'fine' }, note),
+    f.byHand.length && !st ? h('p', { class: 'fine' }, 'The Mac picks a product for: ' + f.byHand.join(', ') + '.') : null);
 }
 
 function weekPanel() {
