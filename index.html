@@ -400,7 +400,7 @@ function fillPanel() {
     : st === 'part filled' ? 'Part filled.'
     : st === 'not filled' ? 'Not filled yet.'
     : f.items.length + f.byHand.length + ' products, about ' + money(f.total) + '.';
-  var note = st === 'requested' ? 'It starts within 15 minutes of the Mac being awake at home with Chrome open, on Saturday and Sunday mornings. You’ll get a notification when it’s done.'
+  var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm). You’ll get a notification when it’s done.'
     : st === 'filling' ? 'About 10 seconds a product. You’ll get a notification when it’s ready for checkout.'
     : last && last.detail ? last.detail
     : 'The Mac at home adds it to the Coles trolley at a person’s pace and stops there: the slot, Deliver more and checkout stay with you.';
