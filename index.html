@@ -399,20 +399,23 @@ function fillPanel() {
     : st === 'filling' ? 'Filling now on the Mac.'
     : st === 'part filled' ? 'Part filled.'
     : st === 'not filled' ? 'Not filled yet.'
-    : f.items.length + f.byHand.length + ' products, about ' + money(f.total) + '.';
+    : f.items.length + f.byHand.length + (f.items.length + f.byHand.length === 1 ? ' product' : ' products') + ', about ' + money(f.total) + '.';
   var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm). You’ll get a notification when it’s done.'
     : st === 'filling' ? 'About 10 seconds a product. You’ll get a notification when it’s ready for checkout.'
     : last && last.detail ? last.detail
+    : f.order > 1 ? 'Check out the last order first: Coles has one trolley. The Mac adds this one at a person’s pace and stops there.'
     : 'The Mac at home adds it to the Coles trolley at a person’s pace and stops there: the slot, Deliver more and checkout stay with you.';
   var btn = f.pending ? null : h('button', { class: 'btn primary', type: 'button', onclick: function () {
     act(call('requestFill'), 'Sent to the Mac. You’ll get a notification when it’s filled.');
   } }, st ? 'Try again' : 'Fill the trolley');
   return h('section', { class: 'panel fill', 'aria-labelledby': 'fiH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, 'Coles trolley'),
+    h('div', { class: 'ph' }, h('h2', { id: 'fiH' }, f.label || 'Coles trolley'),
       h('span', { class: 'meta' }, joinDots([f.count + f.byHand.length + ' items', last ? 'asked ' + last.when.slice(11, 16) : '']))),
     h('p', { class: 'count' }, head),
     btn ? h('div', { class: 'actions' }, btn) : null,
     h('p', { class: 'fine' }, note),
+    f.order > 1 && f.total < f.min && !st ? h('p', { class: 'fine' }, h('span', { class: 'pill warn' }, 'Under Coles’ ' + money(f.min).replace('.00', '') + ' minimum'),
+      ' Add more to this order, or wait.') : null,
     f.byHand.length && !st ? h('p', { class: 'fine' }, 'The Mac picks a product for: ' + f.byHand.join(', ') + '.') : null);
 }
 
