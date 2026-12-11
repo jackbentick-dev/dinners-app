@@ -300,6 +300,7 @@ function render() {
   }
   if (S.regulars && (S.regulars.on.length || S.regulars.fine.length)) add(app, regularsPanel());
   add(app, pantryPanel());
+  add(app, rulesPanel());
   add(app, ratePanel());
   if (S.later.length) add(app, laterPanel());
   add(app, minePanel());
@@ -443,6 +444,33 @@ function pantryPanel() {
   })) : h('p', { class: 'empty' }, 'Nothing extra this week.');
   return h('section', { class: 'panel side', 'aria-labelledby': 'paH' },
     h('div', { class: 'ph' }, h('h2', { id: 'paH' }, 'Add to the order')), form, list);
+}
+
+// Tell the planner: free words become a house rule ("no coriander", "more fish", "cook for six on Thursday"), an order
+// item or a swap; the planner sorts it within two hours. The rules it follows are listed, each with Undo.
+function rulesPanel() {
+  var input = h('input', { class: 'field', name: 'tell', placeholder: 'No coriander, more fish…',
+                           'aria-label': 'Tell the planner', autocomplete: 'off', maxlength: '200' });
+  var form = h('form', { class: 'add', onsubmit: function (e) {
+    e.preventDefault();
+    var v = input.value.trim(); if (!v) return;
+    act(call('addRequest', 'tell', v), 'Sent. The planner takes it on within two hours.');
+  } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Send'));
+  var rows = S.told.map(function (t) {
+    return h('li', null, h('div', { class: 't' }, h('b', null, t.what), h('span', null, 'From ' + t.who)), h('span', { class: 'pill' }, 'On its way'));
+  }).concat(S.rules.map(function (r) {
+    var right = r.status === 'undoing' ? h('span', { class: 'pill' }, 'Turning off')
+      : /^needs/.test(r.status) ? h('span', { class: 'pill warn' }, 'With ' + S.names.p1)
+      : h('button', { class: 'link', type: 'button', 'aria-label': 'Undo: ' + r.text, onclick: function () {
+          act(call('addRequest', 'unrule', r.id), r.text + ' will be turned off.');
+        } }, 'Undo');
+    var sub = joinDots([r.who, /^needs/.test(r.status) ? r.note : r.said && r.said.toLowerCase() !== r.text.toLowerCase() ? '“' + r.said + '”' : '']);
+    return h('li', null, h('div', { class: 't' }, h('b', null, r.text), h('span', null, sub)), right);
+  }));
+  return h('section', { class: 'panel side', 'aria-labelledby': 'ruH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'ruH' }, 'Tell the planner'), h('span', { class: 'meta' }, S.rules.length ? S.rules.length + (S.rules.length === 1 ? ' rule' : ' rules') : '')),
+    form,
+    rows.length ? h('ul', { class: 'rows' }, rows) : h('p', { class: 'empty' }, 'Likes, dislikes and one-offs go here. The planner follows them from the next plan.'));
 }
 
 function regularsPanel() {
