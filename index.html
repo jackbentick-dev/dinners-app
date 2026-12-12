@@ -215,6 +215,27 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
   .side { grid-column: 9 / span 4; }
   .later, .mine { grid-column: span 6; }
 }
+/* ordering: each order of the week, its steps and when it needs to arrive */
+.ord + .ord { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.ord-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ord-h b { font-size: 17px; font-weight: 600; }
+.ord-for { color: var(--muted); font-size: 14px; margin: 2px 0 10px; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { position: relative; padding: 0 0 14px 34px; }
+.steps li::before { content: ''; position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--ground); box-shadow: inset 0 0 0 2px var(--control); }
+.steps li::after { content: ''; position: absolute; left: 9px; top: 24px; bottom: 2px; width: 2px; background: var(--control); }
+.steps li:last-child { padding-bottom: 0; }
+.steps li:last-child::after { display: none; }
+.steps li.done::before { content: '✓'; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--positive-bg);
+  color: var(--positive-ink); box-shadow: none; }
+.steps li.now::before { background: var(--text); box-shadow: none; }
+.steps .s-t { font-weight: 600; font-size: 15px; }
+.steps li.todo .s-t { color: var(--muted); font-weight: 500; }
+.steps .s-d { font-size: 14px; color: var(--muted); margin-top: 2px; }
+.steps li.now .s-d { color: var(--text); }
+.steps .actions { margin-top: 10px; }
+
 /* the recipe: a full screen to cook from */
 .recipe { position: fixed; inset: 0; z-index: 30; background: var(--ground); overflow-y: auto; -webkit-overflow-scrolling: touch;
   display: none; overscroll-behavior: contain; }
@@ -610,17 +631,106 @@ var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: [
 function shopPill(st) { var w = WORDS[st] || [st, '']; return h('span', { class: 'pill' + (w[1] ? ' ' + w[1] : '') }, w[0]); }
 function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
 
+// ---- ordering: where each of the week's orders is up to, what has to happen next and by whom, and when it should arrive ----
+var DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function dayOf(iso) {                                  // '2026-12-21' -> 'Mon 21 Dec'
+  var d = new Date(iso + 'T12:00:00');
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()];
+}
+function orderPlan() {
+  var w = S.week, f = S.fill || {}, list = (S.orders && S.orders.list) || [];
+  var cut = DAYS.indexOf(w.split || 'Thursday');
+  var cooking = w.nights.filter(function (n) { return n.recipe; });
+  var first = cooking.filter(function (n) { return cut < 0 || DAYS.indexOf(n.night) < cut; });
+  var rest = cooking.filter(function (n) { return cut >= 0 && DAYS.indexOf(n.night) >= cut; });
+  if (!first.length) { first = rest; rest = []; }
+  function row(n) { return list.filter(function (o) { return String(o.order) === String(n); })[0]; }
+  function stage(n, o) {                               // planned | ready | filling | trolley | part | ordered | delivered | cancelled
+    if (o) return { 'in the trolley': 'trolley', 'part filled': 'part' }[o.state] || o.state;
+    if (f.order === n && f.pending) return 'filling';
+    if (n === 1) return w.built ? 'trolley' : w.ready ? 'ready' : 'planned';
+    return f.order === n && f.can ? 'ready' : 'later';
+  }
+  var plan = [{ n: 1, label: 'Main order', nights: first, extra: 'plus regulars and staples' }];
+  if (rest.length) plan.push({ n: 2, label: 'Mid-week order', nights: rest, extra: '' });
+  plan.forEach(function (p) { p.row = row(p.n); p.stage = stage(p.n, p.row); p.by = p.nights.length ? p.nights[0].date : null; });
+  var others = list.filter(function (o) { return o.order === 'app' || +o.order > plan.length; });
+  return { plan: plan, others: others };
+}
+function orderSteps(p) {
+  var w = S.week, f = S.fill || {}, me = S.who, lead = w.lead || 'p2', other = lead === 'p1' ? 'p2' : 'p1';
+  var at = ['planned', 'later', 'ready', 'filling', 'part', 'trolley', 'ordered', 'delivered'].indexOf(p.stage);
+  function st(done, now, title, detail, actions) { return { cls: done ? 'done' : now ? 'now' : 'todo', title: title, detail: detail, actions: actions }; }
+  var steps = [];
+  var by = p.by ? dayOf(p.by) : 'the first dinner';
+  if (p.n === 1) {
+    var who = w.ticks[lead] ? '' : me === lead ? 'Your approval makes it ready straight away.'
+      : S.names[lead] + '’s approval makes it ready straight away' + (w.ticks[me] ? '; yours alone counts from ' + w.deadline + '.' : '. Or approve it yourself and it’s ready from ' + w.deadline + '.');
+    steps.push(st(at >= 2, at < 2, 'Approve the week', at >= 2 ? 'Approved.' : w.status + '. ' + who,
+      at < 2 && !w.ticks[me] ? [h('button', { class: 'btn primary', type: 'button', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve dinners and shopping'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: function () { setTab('dinners'); } }, 'See the dinners')] : null));
+  } else {
+    var mainDone = S.orders && S.orders.list.some(function (o) { return String(o.order) === '1' && (o.state === 'ordered' || o.state === 'delivered'); });
+    steps.push(st(at >= 2, at < 2, 'Main order checked out', at >= 2 ? 'Done.' : 'Coles has one trolley, so this one is filled once the main order is checked out' + (mainDone ? '. The planner is making its list.' : '.')));
+  }
+  var fillNow = f.order === p.n;
+  var fillBtn = fillNow && f.can && !f.pending && p.stage !== 'trolley' ? [h('button', { class: 'btn primary', type: 'button', onclick: function () {
+    act(call('requestFill'), 'Sent to the Mac.' + (me === 'p1' ? ' You’ll get a notification when it’s done.' : ''));
+  } }, f.last ? 'Try again' : 'Fill the trolley')] : null;
+  var fillD = p.stage === 'filling' ? (f.last && f.last.status === 'filling' ? 'Filling now on the Mac, about 10 seconds a product.' : 'Asked. It starts within half an hour while the Mac is awake at home with Chrome open (7am to 9pm).')
+    : p.stage === 'part' ? (p.row && p.row.detail ? p.row.detail + '. ' : '') + 'Add the rest in the Coles app, or ask again.'
+    : at >= 5 ? 'In the Coles trolley.'
+    : fillNow && f.can ? 'Either of you taps Fill the trolley; the Mac at home adds ' + (f.count + f.byHand.length) + ' products (about ' + whole(f.total) + ') at a person’s pace and stops there.'
+      + (f.total < f.min ? ' That’s under Coles’ $' + f.min + ' minimum, so add something or it can’t be checked out.' : '')
+    : 'Once the step above is done, either of you taps Fill the trolley and the Mac at home adds it.';
+  steps.push(st(at >= 5, at >= 2 && at < 5, 'Fill the Coles trolley', fillD, fillBtn));
+  steps.push(st(at >= 6, at === 5, 'Check out in the Coles app',
+    at >= 6 ? 'Done' + (p.row && p.row.total != null ? ': ' + money(p.row.total) + '.' : '.')
+      : 'Pick a delivery slot that arrives by ' + by + ', choose Deliver more, and pay. Nothing is ordered until you do.'));
+  steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : 'Arrives by ' + by,
+    at >= 7 ? 'Delivered.' : at === 6 ? 'On its way. It shows as delivered after the Mac’s evening check.'
+      : 'Before ' + (p.nights[0] ? p.nights[0].dinner.charAt(0).toLowerCase() + p.nights[0].dinner.slice(1) : 'the first dinner') + ' on ' + (p.nights[0] ? p.nights[0].night : '') + '. It shows here as ordered after the Mac’s evening check (7pm).'));
+  if (p.stage === 'cancelled') steps = [st(false, true, 'Cancelled at Coles', p.row.detail + '.')];
+  return steps;
+}
+function orderingPanel() {
+  var op = orderPlan();
+  var WORD = { planned: ['Needs approval', 'warn'], later: ['Later', ''], ready: ['Ready to fill', 'warn'], filling: ['Filling', ''], part: ['Part filled', 'warn'],
+    trolley: ['Check out', 'warn'], ordered: ['Ordered', 'ok'], delivered: ['Delivered', 'ok'], cancelled: ['Cancelled', 'warn'] };
+  return h('section', { class: 'panel', 'aria-labelledby': 'odH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'odH' }, 'Ordering')),
+    op.plan.map(function (p) {
+      var wd = WORD[p.stage] || [p.stage, ''];
+      var names = p.nights.map(function (n) { return n.night.slice(0, 3); });
+      return h('div', { class: 'ord' },
+        h('div', { class: 'ord-h' }, h('b', null, p.label), h('span', { class: 'pill' + (wd[1] ? ' ' + wd[1] : '') }, wd[0])),
+        h('p', { class: 'ord-for' }, joinDots([p.nights.length + (p.nights.length === 1 ? ' dinner' : ' dinners') + ' (' + names.join(', ') + ')', p.extra])),
+        h('ol', { class: 'steps' }, orderSteps(p).map(function (s) {
+          return h('li', { class: s.cls }, h('div', { class: 's-t' }, s.title), s.detail ? h('div', { class: 's-d' }, s.detail) : null,
+            s.actions ? h('div', { class: 'actions' }, s.actions) : null);
+        })));
+    }),
+    op.others.length ? h('div', { class: 'ord' }, h('div', { class: 'ord-h' }, h('b', null, 'Other orders')),
+      h('ul', { class: 'rows' }, op.others.map(function (o) {
+        return h('li', null, h('div', { class: 't' }, h('b', null, o.label), h('span', null, joinDots([o.detail, o.total != null ? money(o.total) : '']))),
+          h('span', { class: 'pill' + (o.state === 'delivered' || o.state === 'ordered' ? ' ok' : '') }, o.state.charAt(0).toUpperCase() + o.state.slice(1)));
+      }))) : null);
+}
+function nextStep() {                                  // one line for the top of the Shopping tab
+  var p = orderPlan().plan.filter(function (x) { return x.stage !== 'delivered'; })[0];
+  if (!p) return 'Everything’s delivered.';
+  var s = orderSteps(p).filter(function (x) { return x.cls === 'now'; })[0];
+  return s ? s.title + ' (' + p.label.toLowerCase() + ').' : p.label + ' comes next.';
+}
+
 function renderShopping(app) {
   var sh = S.shopping, w = S.week;
-  var said = !sh ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.'
-    : sh.paid != null ? 'Ordered at Coles.'
-    : sh.status === 'built' ? 'In the Coles trolley, ready to check out.'
-    : sh.status === 'waiting' ? 'The Mac is filling the Coles trolley.'
-    : sh.status === 'ready' ? 'Approved and ready to fill.'
-    : 'Planned. It goes in the trolley once the week is approved.';
+  var said = !sh || !w.start ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.' : 'Next: ' + nextStep();
   add(app, h('div', { class: 'head' }, h('h1', null, 'Shopping'), h('p', { class: 'sub' }, joinDots([w.title, said]))));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the list as of ' + offline + '; changes need signal.'));
   if (!sh) return;
+  if (w.start) add(app, orderingPanel());
 
   var E = sh.edits || {};
   function planned(l) { return l.off ? 0 : l.qty; }
