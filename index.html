@@ -342,6 +342,7 @@ function approvePanel() {
 function estimate() {
   var e = S.orders && S.orders.estimate;
   if (!e || e.total == null) return null;
+  if (e.stale) return h('p', { class: 'estimate' }, 'The cost against QuiteLike updates once the planner has the new dinners, within two hours.');
   function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
   return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + ', against ' + whole(e.quitelike) + ' for QuiteLike.');
 }
