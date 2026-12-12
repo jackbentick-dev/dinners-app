@@ -801,9 +801,9 @@ function openRecipe(r, title) {
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } } }, s);
     })));
     add(b, h('p', { class: 'rv-note' }, c.method.by === 'you' ? 'Your method, from the Methods tab in the Sheet.'
-      : 'Steps written by the planner for the amounts above. The original recipe may differ' + (r.source ? ': it’s on ' + r.source + '.' : '.')));
+      : 'Steps written by the planner for the amounts above. The original may differ' + (r.book ? ': it’s in ' + r.book + '.' : r.source ? ': it’s on ' + r.source + '.' : '.')));
   } else {
-    add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, 'No steps here yet. Paste the method into the Methods tab in the Sheet and it shows here, step by step.'));
+    add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, (r.book ? 'It’s in ' + r.book + '. ' : '') + 'No steps here yet. Paste the method into the Methods tab in the Sheet and it shows here, step by step.'));
     if (r.link) add(b, h('a', { class: 'btn secondary', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it on ' + (r.source || 'the recipe site')));
   }
   if (c.kids) { add(b, h('h2', null, 'For the kids')); add(b, h('p', { class: 'rv-kids' }, c.kids)); }
