@@ -157,7 +157,7 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0 14px; }
 .quick .fine { margin: 0 4px 0 0; flex-basis: 100%; }
 
-.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; background: var(--text); color: #fff;
+.toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; background: var(--text); color: #fff;
   padding: 12px 18px; border-radius: 14px; font-size: 14px; max-width: calc(100% - 40px); box-shadow: 0 8px 24px rgba(0,0,0,.18); display: none; } /* taste-skill-ignore: toast floats */
 .toast.on { display: block; animation: up .2s ease; }
 .busy { opacity: .55; pointer-events: none; transition: opacity .15s; }
@@ -175,6 +175,25 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
 .estimate b { color: var(--text); font-weight: 600; }
 .fill .count { font-size: 22px; line-height: 1.25; margin: 6px 0 14px; letter-spacing: -0.01em; }
 .offline { grid-column: 1 / -1; font-size: 13px; color: var(--warning-ink); background: var(--warning-bg); border-radius: var(--radius-row); padding: 10px 14px; margin: -8px 0 4px; }
+
+
+/* tabs: Dinners and Shopping, along the bottom like a phone app */
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: 8px;
+  background: var(--surface); border-top: 1px solid var(--border); padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); }
+.tabbar button { flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 50px; background: none; border: 0; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
+.tabbar button[aria-current="page"] { color: var(--accent); }
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+/* shopping */
+.total { font: 400 30px/1.1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin: 2px 0 6px; }
+.rows .end { flex: none; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.rows .end .p { font-size: 14px; white-space: nowrap; }
+.rows .end .p.quiet { color: var(--muted); }
+.rows .end .pill { margin: 0; }
+.group { font-size: 13px; color: var(--muted); margin: 14px 0 2px; }
+.group:first-of-type { margin-top: 0; }
 
 @media (min-width: 900px) {
   main { padding-top: 56px; }
@@ -201,6 +220,10 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
     <div class="sbody" id="sbody"></div>
   </div>
 </div>
+<nav class="tabbar" aria-label="Sections">
+  <button type="button" id="tabDinners" data-tab="dinners"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg>Dinners</button>
+  <button type="button" id="tabShopping" data-tab="shopping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>Shopping</button>
+</nav>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -210,6 +233,7 @@ var offline = false;
 var S = null;                       // the state from the server
 var open = {};                      // which nights show their cook card
 var sheetFor = null, sortBy = 'fit', query = '';
+var tab = location.hash === '#shopping' ? 'shopping' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
 function call(fn) {
@@ -290,6 +314,11 @@ function render() {
   app.textContent = '';
   document.getElementById('me').textContent = '';
   add(document.getElementById('me'), [h('span', { class: 'ava ' + S.who, 'aria-hidden': 'true' }, S.name[0]), S.name]);
+  ['dinners', 'shopping'].forEach(function (t) {
+    var b = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+    if (tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  if (tab === 'shopping') return renderShopping(app);
   var g = greeting();
   add(app, h('div', { class: 'head' }, h('h1', null, g[0]), h('p', { class: 'sub' }, g[1])));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the week as of ' + offline + '; changes need signal.'));
@@ -568,6 +597,115 @@ function minePanel() {
         statusPill(m.status));
     })) : h('p', { class: 'empty' }, 'Nothing sent yet.'));
 }
+
+// ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
+var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
+  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Fresh herbs', fresh_chilli: 'Fresh chilli', tomatoes: 'Tomatoes' };
+function nameOf(key) { return NAMES_FOR[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' '); }
+function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Next order', ''],
+  trolley: ['In the trolley', 'ok'], ordered: ['Ordered', 'ok'], delivered: ['Delivered', 'ok'], missed: ['Didn’t go in', 'warn'],
+  removed: ['Taken off', ''] };
+function shopPill(st) { var w = WORDS[st] || [st, '']; return h('span', { class: 'pill' + (w[1] ? ' ' + w[1] : '') }, w[0]); }
+function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
+
+function renderShopping(app) {
+  var sh = S.shopping, w = S.week;
+  var said = !sh ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.'
+    : sh.paid != null ? 'Ordered at Coles.'
+    : sh.status === 'built' ? 'In the Coles trolley, ready to check out.'
+    : sh.status === 'waiting' ? 'The Mac is filling the Coles trolley.'
+    : sh.status === 'ready' ? 'Approved and ready to fill.'
+    : 'Planned. It goes in the trolley once the week is approved.';
+  add(app, h('div', { class: 'head' }, h('h1', null, 'Shopping'), h('p', { class: 'sub' }, joinDots([w.title, said]))));
+  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the list as of ' + offline + '; changes need signal.'));
+  if (!sh) return;
+
+  var lines = (sh.dinners || []).slice().sort(function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); }), regs = sh.regulars, other = sh.other;
+  var all = lines.concat(regs, other), states = {};
+  all.forEach(function (l) { states[l.status] = 1; });
+  var mixed = Object.keys(states).length > 1;        // one status for everything is said once, at the top
+  function cost(l) { return l.paid != null ? l.paid : l.each != null ? l.each * l.qty : null; }
+  function sum(ls) { return ls.reduce(function (t, l) { var c = cost(l); return c == null ? t : t + c; }, 0); }
+  function end(l) {
+    var c = cost(l);
+    return h('div', { class: 'end' },
+      h('span', { class: 'p' + (l.paid != null ? '' : ' quiet') }, c == null ? 'No price yet' : money(c) + (l.paid != null ? ' paid' : '')),
+      mixed ? shopPill(l.status) : null);
+  }
+  var dinnersCost = sum(lines) * sh.discount, regsCost = sum(regs), otherCost = sum(other);
+
+  // the total, and where the order is up to
+  var big = sh.paid != null ? money(sh.paid) : 'About ' + whole(dinnersCost + regsCost + otherCost);
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'shH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'shH' }, sh.paid != null ? 'Paid at Coles' : 'This week’s shop'),
+      mixed ? null : shopPill(all.length ? all[0].status : sh.status)),
+    h('p', { class: 'total' }, big),
+    h('p', { class: 'fine', style: 'margin:0' }, joinDots([
+      lines.length ? 'Dinners about ' + whole(dinnersCost) : '', regs.length ? 'regulars about ' + whole(regsCost) : '',
+      other.length ? 'other items about ' + whole(otherCost) : '', sh.paid != null && sh.paidOrders > 1 ? sh.paidOrders + ' orders' : ''])),
+    sh.paid == null ? h('p', { class: 'fine' }, 'Coles shelf prices, whole packs, before delivery. The dinners’ figure takes off your 5% discount.') : null));
+
+  // the dinners' shopping
+  var dinRows = lines.map(function (l) {
+    var prod = l.name ? cap(l.name) + (l.size && l.name.indexOf(l.size) < 0 && !/^approx/.test(l.size) ? ', ' + l.size : '') : l.guessed ? 'The Mac picks the product' : l.size;
+    return h('li', null, h('div', { class: 't' }, h('b', null, (l.qty > 1 ? l.qty + ' × ' : '') + nameOf(l.key)),
+      h('span', null, joinDots([prod, 'for ' + l.for.join(', ')]))), end(l));
+  });
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'sdH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'sdH' }, 'For the dinners'), h('span', { class: 'meta' }, lines.length + (lines.length === 1 ? ' product' : ' products'))),
+    sh.dinners == null ? h('p', { class: 'empty' }, 'The list arrives with the next planner run.')
+      : dinRows.length ? h('ul', { class: 'rows' }, dinRows) : h('p', { class: 'empty' }, 'Nothing to buy for the dinners: it’s all at home.')));
+
+  // regulars, and anything else on the order
+  if (regs.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'srH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'srH' }, 'Regulars'), h('span', { class: 'meta' }, regs.length + (regs.length === 1 ? ' item' : ' items'))),
+    h('ul', { class: 'rows' }, regs.map(function (r) {
+      return h('li', null, h('div', { class: 't' }, h('b', null, (r.qty > 1 ? r.qty + ' × ' : '') + r.name), h('span', null, r.why)), end(r));
+    }))));
+  var asks = S.pantry.filter(function (p) { return !/^done/.test(p.status); });
+  if (other.length || asks.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'soH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'soH' }, 'Also on the order')),
+    h('ul', { class: 'rows' }, other.map(function (r) {
+      return h('li', null, h('div', { class: 't' }, h('b', null, (r.qty > 1 ? r.qty + ' × ' : '') + cap(r.name)), h('span', null, r.why)), end(r));
+    }).concat(asks.map(function (p) {
+      return h('li', null, h('div', { class: 't' }, h('b', null, cap(p.what)), h('span', null, 'Added by ' + p.who)), statusPill(p.status));
+    })))));
+
+  // what the dinners count on being at home, each with Add in case it isn't
+  function asked(label) {
+    return S.pantry.filter(function (p) { return p.what.toLowerCase() === label.toLowerCase(); })[0];
+  }
+  function homeRow(label, sub) {
+    var a = asked(label);
+    return h('li', null, h('div', { class: 't' }, h('b', null, label), h('span', null, sub)),
+      a ? statusPill(a.status) : h('button', { class: 'link', type: 'button', 'aria-label': 'Add ' + label + ' to the trolley', onclick: function () {
+        act(call('addRequest', 'pantry', label), label + ' goes on the next order.');
+      } }, 'Add'));
+  }
+  function amount(u) {                                  // packs of garlic and the like have no useful count: just "some"
+    return u.unit === 'each' ? 'some' : u.amount >= 1000 ? (u.amount / 1000).toFixed(1).replace('.0', '') + (u.unit === 'g' ? 'kg' : 'L') : Math.round(u.amount) + u.unit;
+  }
+  var onOrder = regs.concat(other).map(function (r) { return r.name.toLowerCase(); });
+  var used = sh.used.map(function (u) { return homeRow(nameOf(u.key), joinDots(['Uses ' + amount(u) + ' left from an earlier shop', 'for ' + u.for.join(', ')])); });
+  var staples = sh.staples.filter(function (x) { return onOrder.indexOf(nameOf(x.key).toLowerCase()) < 0; })
+    .map(function (x) { return homeRow(nameOf(x.key), 'for ' + x.for.join(', ')); });
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'shoH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'shoH' }, 'Already at home'), h('span', { class: 'meta' }, 'Out of something? Tap Add')),
+    used.length ? [h('p', { class: 'group' }, 'Left from earlier shops'), h('ul', { class: 'rows' }, used)] : null,
+    staples.length ? [h('p', { class: 'group' }, 'Pantry staples'), h('ul', { class: 'rows' }, staples)] : null,
+    !used.length && !staples.length ? h('p', { class: 'empty' }, 'The dinners don’t count on anything at home.') : null));
+}
+
+function setTab(t) {
+  if (t === tab) { window.scrollTo(0, 0); return; }
+  tab = t;
+  try { history.replaceState(null, '', t === 'shopping' ? '#shopping' : location.pathname + location.search); } catch (e) { /* file preview */ }
+  if (S) render();
+  window.scrollTo(0, 0);
+}
+document.getElementById('tabDinners').addEventListener('click', function () { setTab('dinners'); });
+document.getElementById('tabShopping').addEventListener('click', function () { setTab('shopping'); });
 
 // ---- swap sheet ----
 var SORTS = [['fit', 'Best fit'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
