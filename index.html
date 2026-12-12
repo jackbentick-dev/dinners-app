@@ -118,6 +118,10 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .card td:nth-child(2) { text-align: right; white-space: nowrap; padding-left: 12px; }
 .card td:nth-child(3) { color: var(--muted); text-align: right; white-space: nowrap; padding-left: 12px; width: 1%; }
 .card a { color: var(--accent); font-weight: 500; }
+.dish { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 14px; background: var(--raised); margin: 4px 0 14px; }
+.card .dish { aspect-ratio: 16 / 9; margin-top: 0; }
+.pick .thumb { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--raised); display: block; }
+.pick.has-thumb { grid-template-columns: 52px 1fr auto; }
 
 /* small lists */
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -412,16 +416,24 @@ function nightRow(n, opts) {
   return li;
 }
 
+// The dish, as the recipe site pictures it. Shown straight from the site; hidden if it won't load.
+function dish(r, alt) {
+  if (!r.photo) return null;
+  return h('img', { class: 'dish', src: r.photo, alt: alt || '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    onerror: function () { this.remove(); } });
+}
+
 function cookCard(r) {
   var c = S.cards[r.id];
   var box = h('div', { class: 'card' });
+  add(box, dish(r));
   if (c && c.cook) add(box, h('p', null, c.cook));
   if (c && c.first.length) add(box, h('ul', null, c.first.map(function (t) { return h('li', null, t); })));
   if (c && c.use.length) add(box, h('table', null, h('tbody', null, c.use.map(function (u) {
     return h('tr', null, h('td', null, u.what), h('td', null, u.amount), h('td', null, u.where));
   }))));
   if (!c) add(box, h('p', { class: 'empty' }, 'The cook card arrives with the next planner run.'));
-  if (r.link) add(box, h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open the recipe'));
+  if (r.link) add(box, h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Method on ' + (r.source || 'the recipe site')));
   return box;
 }
 
@@ -432,6 +444,7 @@ function tonightPanel(cooking) {
   add(box, h('div', { class: 'ph' }, h('h2', { id: 'toH' }, cooking ? 'Tonight' : 'For tomorrow'),
     r ? h('span', { class: 'meta' }, joinDots([mins(r.minutes), r.lunch ? 'makes ' + S.names.p2 + '’s lunch' : '', r.source])) : null));
   if (r) {
+    add(box, dish(r, t.dinner));
     add(box, h('p', { class: 'big' }, t.dinner));
     var card = h('div', { class: 'card' });
     if (c && c.cook) add(card, h('p', null, c.cook));
@@ -441,7 +454,7 @@ function tonightPanel(cooking) {
     }))));
     add(box, card);
     if (c && c.kids) add(box, h('p', { class: 'kids' }, c.kids));
-    if (r.link) add(box, h('a', { class: 'btn primary link-btn', href: r.link, target: '_blank', rel: 'noopener' }, 'Open the recipe'));
+    if (r.link) add(box, h('a', { class: 'btn primary link-btn', href: r.link, target: '_blank', rel: 'noopener' }, 'Open the method'));
   }
   if (S.ahead && S.ahead.length) add(box, h('div', { class: cooking ? 'ahead' : '' },
     cooking ? h('b', null, 'Before bed, for tomorrow’s ' + S.tomorrow.dinner.charAt(0).toLowerCase() + S.tomorrow.dinner.slice(1)) : h('p', { class: 'big' }, S.tomorrow.dinner),
@@ -761,7 +774,9 @@ function renderSheet() {
   list.sort(function (a, b) { return key(a) - key(b) || a.title.localeCompare(b.title); });
   if (!list.length) add(body, h('p', { class: 'empty' }, 'No dinners match.'));
   list.slice(0, 60).forEach(function (r) {
-    add(body, h('button', { class: 'pick', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
+    add(body, h('button', { class: 'pick' + (r.photo ? ' has-thumb' : ''), onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
+      r.photo ? h('img', { class: 'thumb', src: r.photo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+        onerror: function () { this.style.visibility = 'hidden'; } }) : null,
       h('div', null, h('div', { class: 'title' }, r.title),
         h('div', { class: 'line2' }, joinDots([mins(r.minutes), r.protein, taken[r.title] ? 'already on ' + taken[r.title] : '', r.weekend ? 'weekend cook' : '']))),
       h('div', { class: 'cost' }, money(r.cost), h('span', null, 'a serve'))));
