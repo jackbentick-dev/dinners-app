@@ -215,6 +215,37 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
   .side { grid-column: 9 / span 4; }
   .later, .mine { grid-column: span 6; }
 }
+/* the recipe: a full screen to cook from */
+.recipe { position: fixed; inset: 0; z-index: 30; background: var(--ground); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: none; overscroll-behavior: contain; }
+.reading .recipe { display: block; animation: in .24s cubic-bezier(.2,.8,.2,1); }
+.reading { overflow: hidden; }
+@keyframes in { from { transform: translateX(28px); opacity: .4; } to { transform: none; opacity: 1; } }
+.rv-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 4px) 8px 4px; background: var(--ground); }
+.rv-bar .link { font-size: 16px; text-decoration: none; }
+.rv-wrap { max-width: 640px; margin: 0 auto; padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
+.rv-hero { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface); }
+.rv-body { padding: 20px var(--pad) 0; }
+.rv-body h1 { font-size: 34px; margin: 0 0 8px; }
+.rv-meta { color: var(--muted); font-size: 15px; margin: 0 0 4px; }
+.rv-body h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 32px 0 10px; }
+.rv-body h3 { font-size: 14px; font-weight: 500; color: var(--muted); margin: 16px 0 2px; }
+.rv-first { margin: 0; padding-left: 20px; font-size: 16px; }
+.rv-first li { margin: 0 0 8px; }
+.rv-need { list-style: none; margin: 0; padding: 0; font-size: 16px; }
+.rv-need li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.rv-need li span:last-child { color: var(--muted); text-align: right; white-space: nowrap; }
+.rv-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.rv-steps li { counter-increment: s; position: relative; padding: 14px 4px 14px 52px; font-size: 17px; line-height: 1.5; cursor: pointer;
+  border-radius: var(--radius-row); transition: color .15s ease; -webkit-tap-highlight-color: transparent; }
+.rv-steps li::before { content: counter(s); position: absolute; left: 0; top: 12px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--surface); color: var(--text); font-weight: 600; font-size: 16px; display: grid; place-items: center; }
+.rv-steps li.done { color: var(--muted); }
+.rv-steps li.done::before { content: '✓'; background: var(--positive-bg); color: var(--positive-ink); }
+.rv-kids { background: var(--surface); border-radius: var(--radius-row); padding: 14px 16px; font-size: 16px; margin: 0; }
+.rv-note { color: var(--muted); font-size: 14px; margin: 28px 0 10px; }
+.rv-body .btn { width: 100%; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -232,6 +263,7 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
     <div class="sbody" id="sbody"></div>
   </div>
 </div>
+<div class="recipe" id="recipe" role="dialog" aria-modal="true" aria-labelledby="rvTitle"></div>
 <nav class="tabbar" aria-label="Sections">
   <button type="button" id="tabDinners" data-tab="dinners"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg>Dinners</button>
   <button type="button" id="tabShopping" data-tab="shopping"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>Shopping</button>
@@ -243,7 +275,6 @@ var TOKEN = '__TOKEN__';
 var API = window.DINNERS_API || null;   // the home-screen app: {s: script id, k: token}; null when served by Apps Script
 var offline = false;
 var S = null;                       // the state from the server
-var open = {};                      // which nights show their cook card
 var sheetFor = null, sortBy = 'fit', query = '';
 var tab = location.hash === '#shopping' ? 'shopping' : 'dinners';   // which tab is showing
 
@@ -401,7 +432,7 @@ function ordersPanel() {
 
 function nightRow(n, opts) {
   opts = opts || {};
-  var r = n.recipe, isOpen = open[n.date] && r;
+  var r = n.recipe;
   var parts = n.date.split('-');
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Not planned';
   var line2 = r ? joinDots([mins(r.minutes), r.cost != null ? money(r.cost) + ' a serve' : '', r.source]) : n.kind === 'planner' ? 'Chosen on Friday' : '';
@@ -414,11 +445,10 @@ function nightRow(n, opts) {
   var li = h('li', { class: 'night' },
     h('div', { class: 'nrow' },
       h('div', { class: 'day' }, h('b', null, n.night.slice(0, 3)), h('span', null, String(+parts[2]))),
-      h('button', { class: 'what', disabled: !r, 'aria-expanded': r ? String(!!isOpen) : null,
-        onclick: function () { open[n.date] = !open[n.date]; render(); } },
+      h('button', { class: 'what', disabled: !r, 'aria-haspopup': r ? 'dialog' : null,
+        onclick: function () { openRecipe(r, n.dinner); } },
         h('div', { class: 'title' + (r ? '' : ' quiet') }, title), line2 ? h('div', { class: 'line2' }, line2) : null, pills),
       action));
-  if (isOpen) li.appendChild(cookCard(r));
   return li;
 }
 
@@ -427,20 +457,6 @@ function dish(r, alt) {
   if (!r.photo) return null;
   return h('img', { class: 'dish', src: r.photo, alt: alt || '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
     onerror: function () { this.remove(); } });
-}
-
-function cookCard(r) {
-  var c = S.cards[r.id];
-  var box = h('div', { class: 'card' });
-  add(box, dish(r));
-  if (c && c.cook) add(box, h('p', null, c.cook));
-  if (c && c.first.length) add(box, h('ul', null, c.first.map(function (t) { return h('li', null, t); })));
-  if (c && c.use.length) add(box, h('table', null, h('tbody', null, c.use.map(function (u) {
-    return h('tr', null, h('td', null, u.what), h('td', null, u.amount), h('td', null, u.where));
-  }))));
-  if (!c) add(box, h('p', { class: 'empty' }, 'The cook card arrives with the next planner run.'));
-  if (r.link) add(box, h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Method on ' + (r.source || 'the recipe site')));
-  return box;
 }
 
 // From 2pm the screen opens on tonight's dinner: the cook card, open, with tomorrow's do-ahead underneath.
@@ -460,7 +476,7 @@ function tonightPanel(cooking) {
     }))));
     add(box, card);
     if (c && c.kids) add(box, h('p', { class: 'kids' }, c.kids));
-    if (r.link) add(box, h('a', { class: 'btn primary link-btn', href: r.link, target: '_blank', rel: 'noopener' }, 'Open the method'));
+    add(box, h('button', { class: 'btn primary link-btn', type: 'button', onclick: function () { openRecipe(r, t.dinner); } }, 'Start cooking'));
   }
   if (S.ahead && S.ahead.length) add(box, h('div', { class: cooking ? 'ahead' : '' },
     cooking ? h('b', null, 'Before bed, for tomorrow’s ' + S.tomorrow.dinner.charAt(0).toLowerCase() + S.tomorrow.dinner.slice(1)) : h('p', { class: 'big' }, S.tomorrow.dinner),
@@ -739,6 +755,73 @@ function setTab(t) {
 }
 document.getElementById('tabDinners').addEventListener('click', function () { setTab('dinners'); });
 document.getElementById('tabShopping').addEventListener('click', function () { setTab('shopping'); });
+
+// ---- the recipe, full screen ----
+// Tap a dinner: its photo, what to do first, what you need (by where it's kept), the method step by step (tap a step
+// when it's done) and the kids' note. The screen stays awake while it's open.
+var reading = null, wake = null, doneSteps = {};
+function keepAwake() {
+  if (!reading || !navigator.wakeLock) return;
+  navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () { /* not allowed: fine */ });
+}
+function openRecipe(r, title) {
+  if (!r) return;
+  reading = r.id;
+  var c = S.cards[r.id] || { cook: '', first: [], use: [], kids: '' };
+  var el = document.getElementById('recipe'); el.textContent = '';
+  var done = doneSteps[r.id] = doneSteps[r.id] || {};
+  add(el, h('div', { class: 'rv-bar' },
+    h('button', { class: 'link', type: 'button', onclick: function () { history.back(); } }, '‹ Dinners'),
+    r.link ? h('a', { class: 'link', href: r.link, target: '_blank', rel: 'noopener', style: 'display:grid;place-items:center' }, 'Original') : null));
+  var wrap = h('div', { class: 'rv-wrap' });
+  if (r.photo) add(wrap, h('img', { class: 'rv-hero', src: r.photo, alt: title, decoding: 'async', referrerpolicy: 'no-referrer',
+    onerror: function () { this.remove(); } }));
+  var b = h('div', { class: 'rv-body' });
+  add(b, h('h1', { id: 'rvTitle' }, title));
+  add(b, h('p', { class: 'rv-meta' }, joinDots([mins(r.minutes), r.source])));
+  if (c.cook) add(b, h('p', { class: 'rv-meta' }, c.cook));
+  if (c.first.length) {
+    add(b, h('h2', null, 'Before you start'));
+    add(b, h('ul', { class: 'rv-first' }, c.first.map(function (x) { return h('li', null, x); })));
+  }
+  if (c.use.length) {
+    add(b, h('h2', null, 'You’ll need'));
+    [['fridge', 'From the fridge'], ['freezer', 'From the freezer'], ['pantry', 'From the pantry'], ['', 'Also']].forEach(function (g) {
+      var items = c.use.filter(function (u) { return g[0] ? u.where === g[0] : ['fridge', 'freezer', 'pantry'].indexOf(u.where) < 0; });
+      if (!items.length) return;
+      add(b, h('h3', null, g[1]));
+      add(b, h('ul', { class: 'rv-need' }, items.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); })));
+    });
+  }
+  add(b, h('h2', null, 'Method'));
+  if (c.method && c.method.steps.length) {
+    add(b, h('ol', { class: 'rv-steps' }, c.method.steps.map(function (s, i) {
+      return h('li', { class: done[i] ? 'done' : '', role: 'button', tabindex: '0', 'aria-pressed': String(!!done[i]),
+        onclick: function () { done[i] = !done[i]; this.classList.toggle('done', done[i]); this.setAttribute('aria-pressed', String(done[i])); },
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } } }, s);
+    })));
+    add(b, h('p', { class: 'rv-note' }, c.method.by === 'you' ? 'Your method, from the Methods tab in the Sheet.'
+      : 'Steps written by the planner for the amounts above. The original recipe may differ' + (r.source ? ': it’s on ' + r.source + '.' : '.')));
+  } else {
+    add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, 'No steps here yet. Paste the method into the Methods tab in the Sheet and it shows here, step by step.'));
+    if (r.link) add(b, h('a', { class: 'btn secondary', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it on ' + (r.source || 'the recipe site')));
+  }
+  if (c.kids) { add(b, h('h2', null, 'For the kids')); add(b, h('p', { class: 'rv-kids' }, c.kids)); }
+  add(wrap, b); add(el, wrap);
+  if (!document.body.classList.contains('reading')) history.pushState({ recipe: r.id }, '');
+  document.body.classList.add('reading');
+  el.scrollTop = 0;
+  keepAwake();
+  setTimeout(function () { el.querySelector('.rv-bar .link').focus({ preventScroll: true }); }, 60);
+}
+function closeRecipe() {
+  reading = null;
+  document.body.classList.remove('reading');
+  if (wake) { wake.release().catch(function () {}); wake = null; }
+}
+window.addEventListener('popstate', function () { if (reading) closeRecipe(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && reading) history.back(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
 
 // ---- swap sheet ----
 var SORTS = [['fit', 'Best fit'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
