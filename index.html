@@ -449,10 +449,9 @@ function render() {
 
 // Approving is also the ask to fill the main order's trolley: the Mac adds it once the week is ready, and stops there.
 function approveAndFill() {
-  var w = S.week, me = S.who, lead = w.lead || 'p2', other = me === 'p1' ? 'p2' : 'p1';
-  var now = me === lead || w.ticks[other] || w.ready;
-  act(call('setApproval', true), now ? 'Approved. The Mac fills the trolley next time it’s awake; nothing’s ordered until you check out.'
-    : 'Approved. The trolley fills once the week’s ready (' + w.deadline + ', unless ' + S.names[other] + ' swaps or holds).');
+  var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
+  act(call('setApproval', true), w.holds[other] ? 'Approved. ' + S.names[other] + ' asked to hold, so the trolley fills once they approve too.'
+    : 'Approved. The Mac fills the trolley next time it’s awake; nothing’s ordered until you check out.');
 }
 function approvePanel() {
   var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
@@ -470,12 +469,11 @@ function approvePanel() {
     }
   }
   var f = S.fill || {}, asked = f.order === 1 && f.pending;
-  var note = w.built ? 'The main order is in the trolley. Anything added now goes on the next order.'
+  var note = w.built ? 'This week’s shop is in the trolley. Need something sooner? Add it in the Coles app; anything added here goes on next week’s shop.'
     : w.ready && asked ? 'Approved. The Mac at home is filling the trolley; it stops there, so the slot and checkout stay with you.'
     : w.ready ? 'Ready to fill the trolley.'
     : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
-    : me === 'p2' ? 'Approving fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out.'
-    : 'Approving fills the trolley once the week’s ready: your tick is enough if ' + S.names.p2 + ' doesn’t swap or hold by ' + w.deadline + '.';
+    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
@@ -735,22 +733,21 @@ function orderPlan() {
     if (n === 1) return w.built ? 'trolley' : w.ready ? 'ready' : 'planned';
     return f.order === n && f.can ? 'ready' : 'later';
   }
-  var plan = [{ n: 1, label: 'Main order', nights: first, extra: 'plus regulars and staples',
+  var plan = [{ n: 1, label: rest.length ? 'Main order' : 'This week’s shop', nights: first, extra: 'plus regulars and staples',
     note: w.folded ? 'One order this week: the later dinners on their own would come to under Coles’ $50 minimum.' : '' }];
   if (rest.length) plan.push({ n: 2, label: 'Mid-week order', nights: rest, extra: '' });
-  plan.forEach(function (p) { p.row = row(p.n); p.stage = stage(p.n, p.row); p.by = p.nights.length ? p.nights[0].date : null; });
+  plan.forEach(function (p) { p.row = row(p.n); p.stage = stage(p.n, p.row); p.by = p.n === 1 ? w.start : p.nights.length ? p.nights[0].date : null; });
   var others = list.filter(function (o) { return o.order === 'app' || +o.order > plan.length; });
   return { plan: plan, others: others };
 }
 function orderSteps(p) {
-  var w = S.week, f = S.fill || {}, me = S.who, lead = w.lead || 'p2', other = lead === 'p1' ? 'p2' : 'p1';
+  var w = S.week, f = S.fill || {}, me = S.who;
   var at = ['planned', 'later', 'ready', 'filling', 'part', 'trolley', 'ordered', 'delivered'].indexOf(p.stage);
   function st(done, now, title, detail, actions) { return { cls: done ? 'done' : now ? 'now' : 'todo', title: title, detail: detail, actions: actions }; }
   var steps = [];
   var by = p.by ? dayOf(p.by) : 'the first dinner';
   if (p.n === 1) {
-    var who = w.ticks[lead] ? '' : me === lead ? 'Your approval makes it ready straight away.'
-      : S.names[lead] + '’s approval makes it ready straight away' + (w.ticks[me] ? '; yours alone counts from ' + w.deadline + '.' : '. Or approve it yourself and it’s ready from ' + w.deadline + '.');
+    var who = w.ready ? '' : 'One approval from either of you makes it ready straight away.';
     steps.push(st(at >= 2, at < 2, 'Approve the week', at >= 2 ? 'Approved.' : w.status + '. ' + who,
       at < 2 && !w.ticks[me] ? [h('button', { class: 'btn primary', type: 'button', onclick: approveAndFill }, 'Approve and fill the trolley'),
         h('button', { class: 'btn secondary', type: 'button', onclick: function () { setTab('dinners'); } }, 'See the dinners')] : null));
@@ -773,8 +770,8 @@ function orderSteps(p) {
   steps.push(st(at >= 5, at >= 2 && at < 5, 'Fill the Coles trolley', fillD, fillBtn));
   steps.push(st(at >= 6, at === 5, 'Check out in the Coles app',
     at >= 6 ? 'Done' + (p.row && p.row.total != null ? ': ' + money(p.row.total) + '.' : '.')
-      : 'Pick a delivery slot that arrives by ' + by + ', choose Deliver more, and pay. Nothing is ordered until you do.'));
-  steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : 'Arrives by ' + by,
+      : (p.n === 1 ? 'Pick a slot on ' + by + ' that arrives before 4pm' : 'Pick a delivery slot that arrives by ' + by) + ', choose Deliver more, and pay. Nothing is ordered until you do.'));
+  steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : p.n === 1 ? 'Arrives ' + by + ', before 4pm' : 'Arrives by ' + by,
     at >= 7 ? 'Delivered.' : at === 6 ? 'On its way. It shows as delivered after the Mac’s evening check.'
       : 'Before ' + (p.nights[0] ? p.nights[0].dinner.charAt(0).toLowerCase() + p.nights[0].dinner.slice(1) : 'the first dinner') + ' on ' + (p.nights[0] ? p.nights[0].night : '') + '. It shows here as ordered after the Mac’s evening check (7pm).'));
   if (p.stage === 'cancelled') steps = [st(false, true, 'Cancelled at Coles', p.row.detail + '.')];
