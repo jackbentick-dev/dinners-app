@@ -447,6 +447,13 @@ function render() {
   add(app, h('p', { class: 'foot' }, 'Changes reach the planner within two hours. Ticks and swaps show here straight away.'));
 }
 
+// Approving is also the ask to fill the main order's trolley: the Mac adds it once the week is ready, and stops there.
+function approveAndFill() {
+  var w = S.week, me = S.who, lead = w.lead || 'p2', other = me === 'p1' ? 'p2' : 'p1';
+  var now = me === lead || w.ticks[other] || w.ready;
+  act(call('setApproval', true), now ? 'Approved. The Mac fills the trolley next time it’s awake; nothing’s ordered until you check out.'
+    : 'Approved. The trolley fills once the week’s ready (' + w.deadline + ', unless ' + S.names[other] + ' swaps or holds).');
+}
 function approvePanel() {
   var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
   function lane(p) {
@@ -458,14 +465,17 @@ function approvePanel() {
   if (!w.built) {
     if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back my approval'));
     else {
-      buttons.push(h('button', { class: 'btn primary', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve dinners and regulars'));
+      buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
       if (!w.holds[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('hold'), 'On hold until you approve.'); } }, 'Hold off'));
     }
   }
+  var f = S.fill || {}, asked = f.order === 1 && f.pending;
   var note = w.built ? 'The main order is in the trolley. Anything added now goes on the next order.'
+    : w.ready && asked ? 'Approved. The Mac at home is filling the trolley; it stops there, so the slot and checkout stay with you.'
     : w.ready ? 'Ready to fill the trolley.'
-    : me === 'p2' ? 'Your tick is enough: the week is ready as soon as you approve.'
-    : 'Your tick is enough if ' + S.names.p2 + ' doesn’t swap or hold by ' + w.deadline + '.';
+    : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
+    : me === 'p2' ? 'Approving fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out.'
+    : 'Approving fills the trolley once the week’s ready: your tick is enough if ' + S.names.p2 + ' doesn’t swap or hold by ' + w.deadline + '.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
@@ -720,6 +730,7 @@ function orderPlan() {
   function row(n) { return list.filter(function (o) { return String(o.order) === String(n); })[0]; }
   function stage(n, o) {                               // planned | ready | filling | trolley | part | ordered | delivered | cancelled
     if (o) return { 'in the trolley': 'trolley', 'part filled': 'part' }[o.state] || o.state;
+    if (n === 1 && !w.built && !w.ready) return 'planned';
     if (f.order === n && f.pending) return 'filling';
     if (n === 1) return w.built ? 'trolley' : w.ready ? 'ready' : 'planned';
     return f.order === n && f.can ? 'ready' : 'later';
@@ -741,7 +752,7 @@ function orderSteps(p) {
     var who = w.ticks[lead] ? '' : me === lead ? 'Your approval makes it ready straight away.'
       : S.names[lead] + '’s approval makes it ready straight away' + (w.ticks[me] ? '; yours alone counts from ' + w.deadline + '.' : '. Or approve it yourself and it’s ready from ' + w.deadline + '.');
     steps.push(st(at >= 2, at < 2, 'Approve the week', at >= 2 ? 'Approved.' : w.status + '. ' + who,
-      at < 2 && !w.ticks[me] ? [h('button', { class: 'btn primary', type: 'button', onclick: function () { act(call('setApproval', true), 'Approved. Thanks!'); } }, 'Approve dinners and shopping'),
+      at < 2 && !w.ticks[me] ? [h('button', { class: 'btn primary', type: 'button', onclick: approveAndFill }, 'Approve and fill the trolley'),
         h('button', { class: 'btn secondary', type: 'button', onclick: function () { setTab('dinners'); } }, 'See the dinners')] : null));
   } else {
     var mainDone = S.orders && S.orders.list.some(function (o) { return String(o.order) === '1' && (o.state === 'ordered' || o.state === 'delivered'); });
@@ -756,6 +767,8 @@ function orderSteps(p) {
     : at >= 5 ? 'In the Coles trolley.'
     : fillNow && f.can ? 'Either of you taps Fill the trolley; the Mac at home adds ' + (f.count + f.byHand.length) + ' products (about ' + whole(f.total) + ') at a person’s pace and stops there.'
       + (f.total < f.min ? ' That’s under Coles’ $' + f.min + ' minimum, so add something or it can’t be checked out.' : '')
+    : p.n === 1 && f.order === 1 && f.pending ? 'Asked with the approval: it fills by itself as soon as the week is ready.'
+    : p.n === 1 ? 'Happens by itself when the week is approved: the Mac at home adds it at a person’s pace and stops there.'
     : 'Once the step above is done, either of you taps Fill the trolley and the Mac at home adds it.';
   steps.push(st(at >= 5, at >= 2 && at < 5, 'Fill the Coles trolley', fillD, fillBtn));
   steps.push(st(at >= 6, at === 5, 'Check out in the Coles app',
