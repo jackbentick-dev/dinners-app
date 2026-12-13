@@ -970,6 +970,7 @@ function renderRecipes(app) {
   var all = S.recipes.slice().sort(byFit), onWeek = {};
   var onWeekNight = {};
   (S.week.nights || []).forEach(function (n) { if (n.recipe) { onWeek[n.recipe.id] = n.night.slice(0, 3); onWeekNight[n.recipe.id] = n.night; } });
+  all = all.filter(function (r) { return !r.retired || onWeek[r.id]; });     // retired: gone from browsing unless it's on the week
   var SHELVES = [
     ['week', 'On next week', function (r) { return onWeek[r.id]; }],
     ['quick', 'Quick: 20 minutes or less', function (r) { return r.minutes != null && r.minutes <= 20; }],
@@ -1178,7 +1179,7 @@ function renderSheet() {
   var taken = {};
   S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night; });
   var list = S.recipes.filter(function (r) {
-    return r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
+    return !r.retired && r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
       && (sortBy !== 'slow' || r.weekend);
   });
   var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return r.cost == null ? 99 : r.cost; },
