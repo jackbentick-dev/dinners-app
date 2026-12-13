@@ -844,14 +844,15 @@ function renderShopping(app) {
   function cost(l) { return l.paid != null ? l.paid : l.each != null ? l.each * qtyOf(l) : null; }
   function sum(ls) { return ls.reduce(function (t, l) { var c = cost(l); return c == null ? t : t + c; }, 0); }
   function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
-  function price(l) {
+  function price(l, howMany) {
     var c = cost(l);
-    return h('span', { class: 'p' + (l.paid != null ? '' : ' quiet') }, c == null ? 'No price yet' : money(c) + (l.paid != null ? ' paid' : ''));
+    return h('span', { class: 'p' + (l.paid != null ? '' : ' quiet') }, c == null ? (howMany ? howMany.replace(' for ', '') + ', no price yet' : 'No price yet')
+      : (howMany || '') + money(c) + (l.paid != null ? ' paid' : ''));
   }
   // one row of the shop: what it is, its price, and − / + (to none, with Undo) while it can still change
   function itemRow(l, title, sub) {
     var q = qtyOf(l), gone = q === 0, right;
-    if (fixed(l)) right = h('div', { class: 'end' }, price(l), mixed ? shopPill(l.status) : null);
+    if (fixed(l)) right = h('div', { class: 'end' }, price(l, q > 1 ? q + ' for ' : ''), mixed ? shopPill(l.status) : null);   // no stepper, so say how many
     else if (gone) right = h('div', { class: 'end' },
       l.off ? null : h('span', { class: 'p quiet' }, 'Not buying'),
       h('button', { class: 'link', type: 'button', 'aria-label': (l.off ? 'Add ' : 'Put back ') + title,
