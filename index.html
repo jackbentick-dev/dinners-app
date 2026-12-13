@@ -512,8 +512,7 @@ function nightRow(n, opts) {
   var li = h('li', { class: 'night' },
     r && r.photo && !opts.compact ? h('button', { class: 'nphoto', type: 'button', tabindex: '-1', 'aria-hidden': 'true',
       onclick: function () { openRecipe(r, n.dinner); } },
-      h('img', { src: r.photo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-        onerror: function () { this.parentNode.remove(); } })) : null,
+      photo(r.photo, { sizes: '(min-width: 600px) 560px, 100vw', fail: function (img) { img.parentNode.remove(); } })) : null,
     h('div', { class: 'nrow' },
       h('div', { class: 'day' }, h('b', null, n.night.slice(0, 3)), h('span', null, String(+parts[2]))),
       h('button', { class: 'what', disabled: !r, 'aria-haspopup': r ? 'dialog' : null,
@@ -523,11 +522,34 @@ function nightRow(n, opts) {
   return li;
 }
 
-// The dish, as the recipe site pictures it. Shown straight from the site; hidden if it won't load.
+// A recipe photo, straight from the recipe site. Each site resizes on request, so a phone fetches the width it shows
+// (a card is about a quarter of the full photo's bytes). A load that fails tries twice more, a little later each time,
+// before giving up quietly: on a weak signal, a burst of photos used to lose some for good.
+function sized(url, w) {
+  if (/\/tachyon\//.test(url) || /cdn\.sanity\.io/.test(url)) return url.replace(/([?&])w=\d+/, '$1w=' + w);
+  if (/\/cdn\/shop\//.test(url)) return url.replace(/([?&])width=\d+/, '$1width=' + w);
+  return url;
+}
+function photo(url, o) {
+  o = o || {};
+  var widths = [480, 900, 1400], set = widths.map(function (w) { return sized(url, w) + ' ' + w + 'w'; });
+  var tries = 0;
+  return h('img', { class: o.cls || null, src: sized(url, 900), srcset: sized(url, 480) === url ? null : set.join(', '),
+    sizes: o.sizes || '100vw', alt: o.alt || '', loading: o.eager ? null : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    onerror: function () {
+      var img = this;
+      if (++tries <= 2) {
+        setTimeout(function () {
+          var bust = (tries === 2 ? 'r' : 'q') + '=' + tries;
+          img.removeAttribute('srcset');
+          img.src = sized(url, 900) + (url.indexOf('?') >= 0 ? '&' : '?') + bust;
+        }, tries * 1500);
+      } else if (o.fail) o.fail(img); else img.style.visibility = 'hidden';
+    } });
+}
 function dish(r, alt) {
   if (!r.photo) return null;
-  return h('img', { class: 'dish', src: r.photo, alt: alt || '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-    onerror: function () { this.remove(); } });
+  return photo(r.photo, { cls: 'dish', alt: alt, sizes: '(min-width: 600px) 560px, 100vw', fail: function (img) { img.remove(); } });
 }
 
 // From 2pm the screen opens on tonight's dinner: the cook card, open, with tomorrow's do-ahead underneath.
@@ -690,7 +712,7 @@ function dayOf(iso) {                                  // '2026-12-21' -> 'Mon 2
 }
 function orderPlan() {
   var w = S.week, f = S.fill || {}, list = (S.orders && S.orders.list) || [];
-  var cut = DAYS.indexOf(w.split || 'Thursday');
+  var cut = w.split ? DAYS.indexOf(w.split) : -1;             // '' when the week is one order
   var cooking = w.nights.filter(function (n) { return n.recipe; });
   var first = cooking.filter(function (n) { return cut < 0 || DAYS.indexOf(n.night) < cut; });
   var rest = cooking.filter(function (n) { return cut >= 0 && DAYS.indexOf(n.night) >= cut; });
@@ -702,7 +724,8 @@ function orderPlan() {
     if (n === 1) return w.built ? 'trolley' : w.ready ? 'ready' : 'planned';
     return f.order === n && f.can ? 'ready' : 'later';
   }
-  var plan = [{ n: 1, label: 'Main order', nights: first, extra: 'plus regulars and staples' }];
+  var plan = [{ n: 1, label: 'Main order', nights: first, extra: 'plus regulars and staples',
+    note: w.folded ? 'One order this week: the later dinners on their own would come to under Coles’ $50 minimum.' : '' }];
   if (rest.length) plan.push({ n: 2, label: 'Mid-week order', nights: rest, extra: '' });
   plan.forEach(function (p) { p.row = row(p.n); p.stage = stage(p.n, p.row); p.by = p.nights.length ? p.nights[0].date : null; });
   var others = list.filter(function (o) { return o.order === 'app' || +o.order > plan.length; });
@@ -756,6 +779,7 @@ function orderingPanel() {
       return h('div', { class: 'ord' },
         h('div', { class: 'ord-h' }, h('b', null, p.label), h('span', { class: 'pill' + (wd[1] ? ' ' + wd[1] : '') }, wd[0])),
         h('p', { class: 'ord-for' }, joinDots([p.nights.length + (p.nights.length === 1 ? ' dinner' : ' dinners') + ' (' + names.join(', ') + ')', p.extra])),
+        p.note ? h('p', { class: 'fine' }, p.note) : null,
         h('ol', { class: 'steps' }, orderSteps(p).map(function (s) {
           return h('li', { class: s.cls }, h('div', { class: 's-t' }, s.title), s.detail ? h('div', { class: 's-d' }, s.detail) : null,
             s.actions ? h('div', { class: 'actions' }, s.actions) : null);
@@ -921,10 +945,9 @@ document.getElementById('tabRecipes').addEventListener('click', function () { se
 var rxQuery = '', rxShelf = null;
 function fit(r) { return (r.health || 0) + (r.price || 0) + (r.ease || 0); }
 function byFit(a, b) { return fit(b) - fit(a) || a.title.localeCompare(b.title); }
-function recipeCard(r, onWeek) {
-  var img = r.photo ? h('img', { src: r.photo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-    onerror: function () { this.replaceWith(h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner'))); } })
-    : h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner'));
+function recipeCard(r, onWeek, size) {
+  function none() { return h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner')); }
+  var img = r.photo ? photo(r.photo, { sizes: size || '(min-width: 600px) 210px, 45vw', fail: function (i) { i.replaceWith(none()); } }) : none();
   return h('button', { class: 'rc', type: 'button', 'aria-label': r.title + (onWeek ? ', on ' + onWeek : ''), onclick: function () { openRecipe(r, r.title); } },
     h('div', { class: 'ph-img' }, img, onWeek ? h('span', { class: 'on' }, onWeek) : null),
     h('div', { class: 'rt' }, r.title),
@@ -972,7 +995,7 @@ function renderRecipes(app) {
   }
   function rail(list, hero) {
     var el = h('div', { class: 'rail' + (hero ? ' hero' : ''), role: 'list' }, list.map(function (r) {
-      return h('div', { role: 'listitem' }, recipeCard(r, onWeek[r.id]));
+      return h('div', { role: 'listitem' }, recipeCard(r, onWeek[r.id], hero ? '(min-width: 600px) 520px, 86vw' : null));
     }));
     return el;
   }
@@ -1028,8 +1051,8 @@ function openRecipe(r, title) {
     h('button', { class: 'link', type: 'button', onclick: function () { history.back(); } }, '‹ ' + cap(tab)),
     r.link ? h('a', { class: 'link', href: r.link, target: '_blank', rel: 'noopener', style: 'display:grid;place-items:center' }, 'Original') : null));
   var wrap = h('div', { class: 'rv-wrap' });
-  if (r.photo) add(wrap, h('img', { class: 'rv-hero', src: r.photo, alt: title, decoding: 'async', referrerpolicy: 'no-referrer',
-    onerror: function () { this.remove(); } }));
+  if (r.photo) add(wrap, photo(r.photo, { cls: 'rv-hero', alt: title, eager: true, sizes: '(min-width: 720px) 720px, 100vw',
+    fail: function (img) { img.remove(); } }));
   var b = h('div', { class: 'rv-body' });
   add(b, h('h1', { id: 'rvTitle' }, title));
   add(b, h('p', { class: 'rv-meta' }, joinDots([mins(r.minutes), r.source])));
@@ -1152,8 +1175,7 @@ function renderSheet() {
   if (!list.length) add(body, h('p', { class: 'empty' }, 'No dinners match.'));
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick' + (r.photo ? ' has-thumb' : ''), onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
-      r.photo ? h('img', { class: 'thumb', src: r.photo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-        onerror: function () { this.style.visibility = 'hidden'; } }) : null,
+      r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px' }) : null,
       h('div', null, h('div', { class: 'title' }, r.title),
         h('div', { class: 'line2' }, joinDots([mins(r.minutes), r.protein, taken[r.title] ? 'already on ' + taken[r.title] : '', r.weekend ? 'weekend cook' : '']))),
       h('div', { class: 'cost' }, money(r.cost), h('span', null, 'a serve'))));
@@ -1162,7 +1184,12 @@ function renderSheet() {
 
 // ---- start ----
 function load() {
-  call('getState').then(function (s) { S = s; offline = false; render(); })
+  call('getState').then(function (s) {
+    function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : v; }); }
+    var same = !offline && S && key(s) === key(S);   // the same, give or take the minute: leave the screen be
+    S = s; offline = false;
+    if (!same) render();
+  })
     .catch(function (e) {
       if (S) { offline = S.now.slice(11, 16) + ' on ' + S.today; render(); return; }
       document.getElementById('sub').textContent = e.message || 'Couldn’t load. Pull down to try again.';
