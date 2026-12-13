@@ -179,6 +179,7 @@ form.add { display: flex; gap: 8px; margin-bottom: 8px; }
 .tonight .card table { margin-top: 4px; }
 .tonight .kids { background: var(--surface); border-radius: var(--radius-row); padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
 .tonight .ahead { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; }
+.arrive { margin: 4px 0 8px; padding-left: 18px; font-size: 16px; line-height: 1.5; }
 .btn.link-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .estimate { margin: -8px 0 16px; color: var(--muted); }
 .estimate b { color: var(--text); font-weight: 600; }
@@ -433,6 +434,10 @@ function render() {
   add(app, h('div', { class: 'head' }, h('h1', null, g[0]), h('p', { class: 'sub' }, g[1])));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the week as of ' + offline + '; changes need signal.'));
   var hr = +S.now.slice(11, 13), cooking = S.tonight && S.tonight.kind === 'recipe' && hr >= 14 && hr < 21;
+  if (S.arrival && S.arrival.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'arH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'arH' }, 'When today’s shop arrives')),
+    h('ul', { class: 'arrive' }, S.arrival.map(function (x) { return h('li', null, x); })),
+    h('p', { class: 'fine' }, 'It all comes on Monday, so meat and fish for later in the week keeps best in the freezer. The night before, this app reminds you to move it to the fridge.')));
   if (cooking || (S.ahead && S.ahead.length && hr >= 14)) add(app, tonightPanel(cooking));
   if (S.fill && S.fill.can) add(app, fillPanel());
   if (S.orders && S.orders.list.length) add(app, ordersPanel());
@@ -456,7 +461,7 @@ function approveAndFill() {
 function approvePanel() {
   var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
   function lane(p) {
-    var state = w.ticks[p] ? 'Approved' : w.holds[p] ? 'Asked to hold' : 'Not yet';
+    var state = w.ticks[p] ? 'Approved' : w.holds[p] ? 'Asked to hold' : w.ready || w.built ? 'Not needed' : 'Not yet';
     return h('div', { class: 'lane' }, h('span', { class: 'ava ' + p, 'aria-hidden': 'true' }, S.names[p][0]),
       h('div', null, h('b', null, S.names[p]), h('span', { class: 'st' }, state)));
   }
@@ -464,7 +469,7 @@ function approvePanel() {
   if (!w.built) {
     if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back my approval'));
     else {
-      buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
+      if (!w.ready) buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
       if (!w.holds[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('hold'), 'On hold until you approve.'); } }, 'Hold off'));
     }
   }
@@ -473,7 +478,7 @@ function approvePanel() {
     : w.ready && asked ? 'Approved. The Mac at home is filling the trolley; it stops there, so the slot and checkout stay with you.'
     : w.ready ? 'Ready to fill the trolley.'
     : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
-    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out.';
+    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out. Approve by Sunday afternoon for a Monday delivery.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
@@ -684,8 +689,11 @@ function laterPanel() {
       showLater ? 'Hide' : 'Pick a night ahead'));
 }
 
+// where something added now ends up: one shop a week, so once it's built that's next week's (or the Coles app now)
+function goesOn() { return S.week.built ? ' goes on next week’s shop. Need it sooner? Use the Coles app.' : ' goes on the next order.'; }
 function statusPill(s) {
   if (!s) return h('span', { class: 'pill' }, 'Waiting');
+  if (/^done: .*next week/.test(s)) return h('span', { class: 'pill' }, 'Next week');
   if (/^done/.test(s)) return h('span', { class: 'pill ok' }, 'Done');
   if (/^needs/.test(s)) return h('span', { class: 'pill warn' }, 'With ' + S.names.p1);
   return h('span', { class: 'pill' }, 'Kept');
@@ -705,7 +713,7 @@ var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bica
   greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Fresh herbs', fresh_chilli: 'Fresh chilli', tomatoes: 'Tomatoes' };
 function nameOf(key) { return NAMES_FOR[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' '); }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
-var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Next order', ''],
+var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Not in this shop', ''],
   trolley: ['In the trolley', 'ok'], ordered: ['Ordered', 'ok'], delivered: ['Delivered', 'ok'], missed: ['Didn’t go in', 'warn'],
   removed: ['Taken off', ''] };
 function shopPill(st) { var w = WORDS[st] || [st, '']; return h('span', { class: 'pill' + (w[1] ? ' ' + w[1] : '') }, w[0]); }
@@ -828,7 +836,7 @@ function renderShopping(app) {
   var mixed = Object.keys(states).length > 1;        // one status for everything is said once, at the top
   function cost(l) { return l.paid != null ? l.paid : l.each != null ? l.each * qtyOf(l) : null; }
   function sum(ls) { return ls.reduce(function (t, l) { var c = cost(l); return c == null ? t : t + c; }, 0); }
-  function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status); }   // in the trolley or on its way: as it is
+  function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
   function price(l) {
     var c = cost(l);
     return h('span', { class: 'p' + (l.paid != null ? '' : ' quiet') }, c == null ? 'No price yet' : money(c) + (l.paid != null ? ' paid' : ''));
@@ -864,7 +872,8 @@ function renderShopping(app) {
     h('p', { class: 'fine', style: 'margin:0' }, joinDots([
       lines.length ? 'Dinners about ' + whole(dinnersCost) : '', regs.length ? 'regulars about ' + whole(regsCost) : '',
       other.length ? 'other items about ' + whole(otherCost) : '', sh.paid != null && sh.paidOrders > 1 ? sh.paidOrders + ' orders' : ''])),
-    sh.paid == null ? h('p', { class: 'fine' }, 'Coles shelf prices, whole packs, before delivery. The dinners’ figure takes off your 5% discount. Change anything below; the planner takes it into the trolley.') : null));
+    w.built ? h('p', { class: 'fine' }, 'This week’s shop is in. Need something before next Monday? Get it in the Coles app; the agent reads that order. Anything added here goes on next week’s shop.')
+      : sh.paid == null ? h('p', { class: 'fine' }, 'Coles shelf prices, whole packs, before delivery. The dinners’ figure takes off your 5% discount. Change anything below; the planner takes it into the trolley.') : null));
 
   // the dinners' shopping
   var dinRows = lines.map(function (l) {
@@ -898,7 +907,7 @@ function renderShopping(app) {
     h('form', { class: 'add', onsubmit: function (e) {
       e.preventDefault();
       var v = input.value.trim(); if (!v) return;
-      act(call('addRequest', 'pantry', v), cap(v) + ' goes on the next order.');
+      act(call('addRequest', 'pantry', v), cap(v) + goesOn());
     } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Add'))));
 
   // what the dinners count on being at home, each with Add in case it isn't
@@ -909,7 +918,7 @@ function renderShopping(app) {
     var a = asked(label);
     return h('li', null, h('div', { class: 't' }, h('b', null, label), h('span', null, sub)),
       a ? statusPill(a.status) : h('button', { class: 'link', type: 'button', 'aria-label': 'Add ' + label + ' to the trolley', onclick: function () {
-        act(call('addRequest', 'pantry', label), label + ' goes on the next order.');
+        act(call('addRequest', 'pantry', label), label + goesOn());
       } }, 'Add'));
   }
   function amount(u) {                                  // packs of garlic and the like have no useful count: just "some"
