@@ -841,7 +841,10 @@ function renderShopping(app) {
   var all = lines.concat(regs, other), states = {};
   all.forEach(function (l) { states[l.status] = 1; });
   var mixed = Object.keys(states).length > 1;        // one status for everything is said once, at the top
-  function cost(l) { return l.paid != null ? l.paid : l.each != null ? l.each * qtyOf(l) : null; }
+  function cost(l) {                                 // taken off or not added: not in the trolley, so not in the total
+    if (l.paid == null && /^(removed|missed)$/.test(l.status)) return 0;
+    return l.paid != null ? l.paid : l.each != null ? l.each * qtyOf(l) : null;
+  }
   function sum(ls) { return ls.reduce(function (t, l) { var c = cost(l); return c == null ? t : t + c; }, 0); }
   function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
   function price(l, howMany) {
@@ -852,7 +855,8 @@ function renderShopping(app) {
   // one row of the shop: what it is, its price, and − / + (to none, with Undo) while it can still change
   function itemRow(l, title, sub) {
     var q = qtyOf(l), gone = q === 0, right;
-    if (fixed(l)) right = h('div', { class: 'end' }, price(l, q > 1 ? q + ' for ' : ''), mixed ? shopPill(l.status) : null);   // no stepper, so say how many
+    if (/^(removed|missed)$/.test(l.status) && l.paid == null) right = h('div', { class: 'end' }, shopPill(l.status));
+    else if (fixed(l)) right = h('div', { class: 'end' }, price(l, q > 1 ? q + ' for ' : ''), mixed ? shopPill(l.status) : null);   // no stepper, so say how many
     else if (gone) right = h('div', { class: 'end' },
       l.off ? null : h('span', { class: 'p quiet' }, 'Not buying'),
       h('button', { class: 'link', type: 'button', 'aria-label': (l.off ? 'Add ' : 'Put back ') + title,
