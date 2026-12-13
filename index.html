@@ -95,7 +95,12 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 
 /* nights */
 .nights { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.night { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-row); }
+.night { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-row); overflow: hidden; }
+.nphoto { display: block; width: 100%; aspect-ratio: 2 / 1; border: 0; padding: 0; margin: 0; background: var(--surface); cursor: pointer;
+  overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.nphoto img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.nphoto:active img { transform: scale(1.02); }
+@media (min-width: 600px) { .nphoto { aspect-ratio: 3 / 1; } }
 .nrow { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 12px 12px 12px 14px; min-height: 64px; }
 .day { line-height: 1.15; }
 .day b { display: block; font-weight: 600; font-size: 14px; }
@@ -474,9 +479,9 @@ function approvePanel() {
 function estimate() {
   var e = S.orders && S.orders.estimate;
   if (!e || e.total == null) return null;
-  if (e.stale) return h('p', { class: 'estimate' }, 'The cost against QuiteLike updates once the planner has the new dinners, within two hours.');
+  if (e.stale) return h('p', { class: 'estimate' }, 'The cost updates once the planner has the new dinners, within two hours.');
   function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
-  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + ', against ' + whole(e.quitelike) + ' for QuiteLike.');
+  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.');
 }
 
 // Each order of the week as Coles has it: filled, ordered, delivered (Orders tab, written by the Mac's order read).
@@ -505,6 +510,10 @@ function nightRow(n, opts) {
   var action = n.locked ? null : h('button', { class: 'link', onclick: function () { openSheet(n); },
     'aria-label': (n.kind === 'empty' ? 'Add a dinner for ' : 'Swap ') + n.label }, n.kind === 'empty' || n.kind === 'none' ? 'Add' : 'Swap');
   var li = h('li', { class: 'night' },
+    r && r.photo && !opts.compact ? h('button', { class: 'nphoto', type: 'button', tabindex: '-1', 'aria-hidden': 'true',
+      onclick: function () { openRecipe(r, n.dinner); } },
+      h('img', { src: r.photo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+        onerror: function () { this.parentNode.remove(); } })) : null,
     h('div', { class: 'nrow' },
       h('div', { class: 'day' }, h('b', null, n.night.slice(0, 3)), h('span', null, String(+parts[2]))),
       h('button', { class: 'what', disabled: !r, 'aria-haspopup': r ? 'dialog' : null,
