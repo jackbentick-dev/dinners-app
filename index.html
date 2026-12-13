@@ -475,10 +475,10 @@ function approvePanel() {
   }
   var f = S.fill || {}, asked = f.order === 1 && f.pending;
   var note = w.built ? 'This week’s shop is in the trolley. Need something sooner? Add it in the Coles app; anything added here goes on next week’s shop.'
-    : w.ready && asked ? 'Approved. The Mac at home is filling the trolley; it stops there, so the slot and checkout stay with you.'
+    : w.ready && asked ? 'Approved. The Mac at home is filling the trolley and booking a Monday morning Deliver More slot; checking out stays with you.'
     : w.ready ? 'Ready to fill the trolley.'
     : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
-    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and stops there. Nothing’s ordered until you check out. Approve by Sunday afternoon for a Monday delivery.';
+    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and books a Monday morning Deliver More slot. Nothing’s ordered until you check out. Approve by Sunday afternoon for a Monday delivery.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
@@ -603,7 +603,7 @@ function fillPanel() {
     : st === 'filling' ? 'About 10 seconds a product.' + told
     : last && last.detail ? last.detail
     : f.order > 1 ? 'Check out the last order first: Coles has one trolley. The Mac adds this one at a person’s pace and stops there.'
-    : 'The Mac at home adds it to the Coles trolley at a person’s pace and stops there: the slot, Deliver more and checkout stay with you.';
+    : 'The Mac at home adds it to the Coles trolley at a person’s pace and books a Monday morning Deliver More slot. Checking out stays with you.';
   var btn = f.pending ? null : h('button', { class: 'btn primary', type: 'button', onclick: function () {
     act(call('requestFill'), 'Sent to the Mac.' + told);
   } }, st ? 'Try again' : 'Fill the trolley');
@@ -748,6 +748,10 @@ function orderPlan() {
   var others = list.filter(function (o) { return o.order === 'app' || +o.order > plan.length; });
   return { plan: plan, others: others };
 }
+function clock(t) {                                   // '2026-12-13 20:20' -> '8:20pm today' (or the day)
+  var h = +t.slice(11, 13), m = t.slice(14, 16), when = (h % 12 || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? 'am' : 'pm');
+  return when + (t.slice(0, 10) === S.today ? ' today' : ' on ' + dayOf(t.slice(0, 10)));
+}
 function orderSteps(p) {
   var w = S.week, f = S.fill || {}, me = S.who;
   var at = ['planned', 'later', 'ready', 'filling', 'part', 'trolley', 'ordered', 'delivered'].indexOf(p.stage);
@@ -778,8 +782,11 @@ function orderSteps(p) {
   steps.push(st(at >= 5, at >= 2 && at < 5, 'Fill the Coles trolley', fillD, fillBtn));
   steps.push(st(at >= 6, at === 5, 'Check out in the Coles app',
     at >= 6 ? 'Done' + (p.row && p.row.total != null ? ': ' + money(p.row.total) + '.' : '.')
-      : (p.n === 1 ? 'Pick a slot on ' + by + ' that arrives before 4pm' : 'Pick a delivery slot that arrives by ' + by) + ', choose Deliver more, and pay. Nothing is ordered until you do.'));
-  steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : p.n === 1 ? 'Arrives ' + by + ', before 4pm' : 'Arrives by ' + by,
+      : p.n === 1 && w.slot ? 'Slot booked: ' + w.slot + ', Deliver More' + (w.slotHold ? '. Coles holds it until ' + clock(w.slotHold) + ', so check out by then' : '')
+        + '. Check the trolley and pay in the Coles app; nothing is ordered until you do.'
+      : p.n === 1 && w.slotGone ? 'The Monday morning slot the Mac held has lapsed. Pick a Monday morning Deliver More slot when you check out, and pay. Nothing is ordered until you do.'
+      : (p.n === 1 ? 'Pick a morning slot on ' + by : 'Pick a delivery slot that arrives by ' + by) + ', choose Deliver more, and pay. Nothing is ordered until you do.'));
+  steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : p.n === 1 ? 'Arrives ' + (w.slot ? w.slot.replace(/^\w+ \d+ \w+, /, by + ', ') : by + ' morning') : 'Arrives by ' + by,
     at >= 7 ? 'Delivered.' : at === 6 ? 'On its way. It shows as delivered after the Mac’s evening check.'
       : 'Before ' + (p.nights[0] ? p.nights[0].dinner.charAt(0).toLowerCase() + p.nights[0].dinner.slice(1) : 'the first dinner') + ' on ' + (p.nights[0] ? p.nights[0].night : '') + '. It shows here as ordered after the Mac’s evening check (7pm).'));
   if (p.stage === 'cancelled') steps = [st(false, true, 'Cancelled at Coles', p.row.detail + '.')];
