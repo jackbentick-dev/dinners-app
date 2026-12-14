@@ -211,6 +211,13 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .step .q { min-width: 26px; text-align: center; font-weight: 500; }
 .rows li.gone .t b { text-decoration: line-through; color: var(--muted); }
 details.more { margin-top: 8px; }
+.rows li.stack { display: block; }
+.seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.seg .lbl { font-size: 13px; color: var(--muted); min-width: 84px; }
+.seg .chip { height: 34px; padding: 0 12px; font-size: 14px; }
+.seg .chip:disabled { opacity: 0.4; cursor: default; }
+.seg .fixed { font-size: 14px; }
+.back { margin: 0 0 4px -4px; }
 details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
 
 @media (min-width: 900px) {
@@ -343,7 +350,7 @@ var API = window.DINNERS_API || null;   // the home-screen app: {s: script id, k
 var offline = false;
 var S = null;                       // the state from the server
 var sheetFor = null, sortBy = 'fit', query = '';
-var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : 'dinners';   // which tab is showing
+var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#brands' ? 'brands' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
 function call(fn) {
@@ -426,8 +433,9 @@ function render() {
   add(document.getElementById('me'), [h('span', { class: 'ava ' + S.who, 'aria-hidden': 'true' }, S.name[0]), S.name]);
   ['dinners', 'recipes', 'shopping'].forEach(function (t) {
     var b = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
-    if (tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (tab === t || (t === 'shopping' && tab === 'brands')) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  if (tab === 'brands') return renderBrands(app);
   if (tab === 'shopping') return renderShopping(app);
   if (tab === 'recipes') return renderRecipes(app);
   var g = greeting();
@@ -837,6 +845,7 @@ function renderShopping(app) {
   var said = !sh || !w.start ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.' : 'Next: ' + nextStep();
   add(app, h('div', { class: 'head' }, h('h1', null, 'Shopping'), h('p', { class: 'sub' }, joinDots([w.title, said]))));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the list as of ' + offline + '; changes need signal.'));
+  if (S.brands) add(app, brandsPanel());
   if (!sh) return;
   if (w.start) add(app, orderingPanel());
 
@@ -954,6 +963,79 @@ function renderShopping(app) {
     used.length ? [h('p', { class: 'group' }, 'Left from earlier shops'), h('ul', { class: 'rows' }, used)] : null,
     staples.length ? [h('p', { class: 'group' }, 'Pantry staples'), h('ul', { class: 'rows' }, staples)] : null,
     !used.length && !staples.length ? h('p', { class: 'empty' }, 'The dinners don’t count on anything at home.') : null));
+}
+
+// ---- Brands and swaps: what the Mac buys and what may stand in for it (brands.py). Pre-set from the Coles orders,
+// so checking it means changing only what's wrong: the aisles, then the regulars most worth a look. ----
+var SUB_WORDS = { no: 'Don’t swap', brand: 'Same brand', similar: 'Anything similar' };
+var DEAL_WORDS = { stick: 'Keep ours', switch: 'Switch for a deal' };
+var brandOpen = {};
+function aisleOf(ref) { return S.brands.aisles.filter(function (a) { return a.aisle === ref; })[0] || {}; }
+function ruleText(sub, deals) {
+  return sub === 'dinner' ? 'Out of stock: swap the dinner' + (deals ? ' · ' + (deals === 'switch' ? 'switches for a deal' : 'keeps ours on a deal') : '')
+    : joinDots([sub === 'no' ? 'Never swapped' : sub === 'brand' ? 'Same brand only if it’s out' : 'Anything similar if it’s out',
+                sub === 'no' ? '' : deals === 'switch' ? 'switches for a deal' : 'keeps ours on a deal']);
+}
+function brandsPanel() {
+  var b = S.brands, r = b.reviewed;
+  return h('section', { class: 'panel', 'aria-labelledby': 'bpH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'bpH' }, 'Brands and swaps'), r ? h('span', { class: 'pill ok' }, 'Checked') : h('span', { class: 'pill warn' }, 'To check')),
+    h('p', { class: 'fine', style: 'margin-top:0' }, r ? 'Checked by ' + r.who + ' on ' + dayOf(r.when) + '. The Mac follows these when it fills the trolley.'
+      : 'Which brands to buy, and what can stand in when Coles is out or something else is on special. Already filled in from your Coles orders: about four minutes to check.'),
+    h('button', { class: 'btn' + (r ? '' : ' primary'), type: 'button', onclick: function () { setTab('brands'); } }, r ? 'Change' : 'Check them'));
+}
+function setBrandRule(x, sub, deals) {
+  x.sub = sub; x.deals = deals; x.by = S.name; render();
+  act(call('setBrand', x.ref, sub, deals), null);
+}
+function seg(label, opts, now, pick, off) {
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label }, h('span', { class: 'lbl' }, label),
+    opts.map(function (o) {
+      return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(now === o[0]), disabled: off ? 'disabled' : null,
+                           onclick: function () { if (now !== o[0]) pick(o[0]); } }, o[1]);
+    }));
+}
+function renderBrands(app) {
+  var b = S.brands;
+  add(app, h('button', { class: 'link back', type: 'button', onclick: function () { setTab('shopping'); } }, '‹ Shopping'));
+  add(app, h('div', { class: 'head' }, h('h1', null, 'Brands and swaps'),
+    h('p', { class: 'sub' }, 'Filled in from your last 41 Coles orders. Change only what’s wrong; each tap saves.')));
+  if (!b) return add(app, h('p', { class: 'empty' }, 'This arrives with the next planner run.'));
+  var subs = [['no', SUB_WORDS.no], ['brand', SUB_WORDS.brand], ['similar', SUB_WORDS.similar]];
+  var deals = [['stick', DEAL_WORDS.stick], ['switch', DEAL_WORDS.switch]];
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'baH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'baH' }, 'By aisle'), h('span', { class: 'meta' }, b.aisles.length + ' aisles')),
+    h('p', { class: 'fine', style: 'margin-top:0' }, '“If it’s out” is what the Mac does when Coles has none. “On a deal” is whether it may buy another product that would do, when that’s at least 20% cheaper.'),
+    h('ul', { class: 'rows' }, b.aisles.map(function (a) {
+      return h('li', { class: 'stack' }, h('div', { class: 't' }, h('b', null, a.name), h('span', null, cap(a.product))),
+        a.aisle === 'meat' ? h('div', { class: 'seg' }, h('span', { class: 'lbl' }, 'If it’s out'), h('span', { class: 'fixed' }, 'Swap the dinner, not the meat'))
+          : seg('If it’s out', subs, a.sub, function (v) { setBrandRule(a, v, v === 'no' ? 'stick' : a.deals); }),
+        seg('On a deal', deals, a.sub === 'no' ? 'stick' : a.deals, function (v) { setBrandRule(a, a.aisle === 'meat' ? '' : a.sub, v); }, a.sub === 'no'));
+    }))));
+  function itemRow(x) {
+    var a = aisleOf(x.aisle), sub = x.sub || a.sub, dl = sub === 'no' ? 'stick' : x.deals || a.deals, own = !!(x.sub || x.deals);
+    var open = brandOpen[x.ref];
+    return h('li', { class: 'stack' },
+      h('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center' },
+        h('div', { class: 't' }, h('b', null, x.name), h('span', null, joinDots([x.product, own ? ruleText(sub, dl) : 'As ' + a.name + ': ' + ruleText(sub, dl).toLowerCase()]))),
+        h('button', { class: 'link', type: 'button', 'aria-expanded': String(!!open), 'aria-label': (open ? 'Done with ' : 'Change ') + x.name,
+                      onclick: function () { brandOpen[x.ref] = !open; render(); } }, open ? 'Done' : 'Change')),
+      open ? [seg('If it’s out', [['', 'As the aisle']].concat(subs), x.sub, function (v) { setBrandRule(x, v, v === 'no' ? 'stick' : x.deals); }),
+              seg('On a deal', [['', 'As the aisle']].concat(deals), x.deals, function (v) { setBrandRule(x, x.sub, v); }, sub === 'no')] : null);
+  }
+  var look = b.items.filter(function (x) { return x.look; }), rest = b.items.filter(function (x) { return !x.look; });
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'biH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'biH' }, 'Your regulars'), h('span', { class: 'meta' }, b.items.length + ' products')),
+    h('p', { class: 'fine', style: 'margin-top:0' }, 'Each follows its aisle unless you change it. These are worth a look: bought most often, or a brand you chose where the aisle allows anything similar.'),
+    h('ul', { class: 'rows' }, look.map(itemRow)),
+    rest.length ? h('details', { class: 'more' }, h('summary', null, 'The other ' + rest.length), h('ul', { class: 'rows' }, rest.map(itemRow))) : null));
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'bdH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'bdH' }, 'All done?')),
+    h('p', { class: 'fine', style: 'margin-top:0' }, b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '. Change anything any time.'
+      : 'Anything you didn’t change stays as it is. Coles can also swap things when it packs the order: the trolley message lists what to turn that off for.'),
+    h('button', { class: 'btn primary', type: 'button', onclick: function () {
+      act(call('setBrand', 'all', '', ''), 'Saved. The Mac follows these from the next fill.').then(function () { setTab('shopping'); });
+    } }, 'Looks right')));
 }
 
 var saving = {};
