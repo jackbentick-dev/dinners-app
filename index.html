@@ -212,12 +212,17 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .rows li.gone .t b { text-decoration: line-through; color: var(--muted); }
 details.more { margin-top: 8px; }
 .rows li.stack { display: block; }
-.seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.seg .lbl { font-size: 13px; color: var(--muted); min-width: 84px; }
-.seg .chip { height: 34px; padding: 0 12px; font-size: 14px; }
-.seg .chip:disabled { opacity: 0.4; cursor: default; }
-.seg .fixed { font-size: 14px; }
-.back { margin: 0 0 4px -4px; }
+.seg { margin-top: 10px; }
+.seg .lbl { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.seg .segs { display: flex; background: var(--neutral-bg); border-radius: 10px; padding: 2px; gap: 2px; }
+.seg .segs button { flex: 1 1 0; min-width: 0; min-height: 36px; border: 0; border-radius: 8px; background: none; color: var(--text); font-size: 14px; white-space: nowrap; cursor: pointer; padding: 0 4px; }
+.seg .segs:has(button:nth-child(4)) button { font-size: 13px; }
+.seg .segs button[aria-pressed="true"] { background: var(--raised); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.seg .segs button:disabled { opacity: 0.45; cursor: default; }
+.seg .fixed { font-size: 15px; }
+.rows li.stack .t { margin-bottom: 2px; }
+.back { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; margin: 0 0 4px -4px; }
+.panel > .btn { margin-top: 12px; }
 details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; min-height: 44px; display: flex; align-items: center; }
 
 @media (min-width: 900px) {
@@ -845,8 +850,8 @@ function renderShopping(app) {
   var said = !sh || !w.start ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.' : 'Next: ' + nextStep();
   add(app, h('div', { class: 'head' }, h('h1', null, 'Shopping'), h('p', { class: 'sub' }, joinDots([w.title, said]))));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the list as of ' + offline + '; changes need signal.'));
-  if (S.brands) add(app, brandsPanel());
-  if (!sh) return;
+  if (S.brands && !S.brands.reviewed) add(app, brandsPanel());
+  if (!sh) { if (S.brands && S.brands.reviewed) add(app, brandsPanel()); return; }
   if (w.start) add(app, orderingPanel());
 
   var E = sh.edits || {};
@@ -963,12 +968,13 @@ function renderShopping(app) {
     used.length ? [h('p', { class: 'group' }, 'Left from earlier shops'), h('ul', { class: 'rows' }, used)] : null,
     staples.length ? [h('p', { class: 'group' }, 'Pantry staples'), h('ul', { class: 'rows' }, staples)] : null,
     !used.length && !staples.length ? h('p', { class: 'empty' }, 'The dinners don’t count on anything at home.') : null));
+  if (S.brands && S.brands.reviewed) add(app, brandsPanel());
 }
 
 // ---- Brands and swaps: what the Mac buys and what may stand in for it (brands.py). Pre-set from the Coles orders,
 // so checking it means changing only what's wrong: the aisles, then the regulars most worth a look. ----
-var SUB_WORDS = { no: 'Don’t swap', brand: 'Same brand', similar: 'Anything similar' };
-var DEAL_WORDS = { stick: 'Keep ours', switch: 'Switch for a deal' };
+var SUB_WORDS = { no: 'Don’t swap', brand: 'Same brand', similar: 'Similar' };
+var DEAL_WORDS = { stick: 'Keep ours', switch: 'Switch' };
 var brandOpen = {};
 function aisleOf(ref) { return S.brands.aisles.filter(function (a) { return a.aisle === ref; })[0] || {}; }
 function ruleText(sub, deals) {
@@ -989,11 +995,11 @@ function setBrandRule(x, sub, deals) {
   act(call('setBrand', x.ref, sub, deals), null);
 }
 function seg(label, opts, now, pick, off) {
-  return h('div', { class: 'seg', role: 'group', 'aria-label': label }, h('span', { class: 'lbl' }, label),
-    opts.map(function (o) {
-      return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(now === o[0]), disabled: off ? 'disabled' : null,
+  return h('div', { class: 'seg' }, h('span', { class: 'lbl' }, label),
+    h('div', { class: 'segs', role: 'group', 'aria-label': label }, opts.map(function (o) {
+      return h('button', { type: 'button', 'aria-pressed': String(now === o[0]), disabled: off ? 'disabled' : null,
                            onclick: function () { if (now !== o[0]) pick(o[0]); } }, o[1]);
-    }));
+    })));
 }
 function renderBrands(app) {
   var b = S.brands;
@@ -1005,7 +1011,7 @@ function renderBrands(app) {
   var deals = [['stick', DEAL_WORDS.stick], ['switch', DEAL_WORDS.switch]];
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'baH' },
     h('div', { class: 'ph' }, h('h2', { id: 'baH' }, 'By aisle'), h('span', { class: 'meta' }, b.aisles.length + ' aisles')),
-    h('p', { class: 'fine', style: 'margin-top:0' }, '“If it’s out” is what the Mac does when Coles has none. “On a deal” is whether it may buy another product that would do, when that’s at least 20% cheaper.'),
+    h('p', { class: 'fine', style: 'margin-top:0' }, '“If it’s out” is what the Mac does when Coles has none: same brand means another pack of it; similar means any brand of the same thing. “On a deal” is whether it may switch to another product that would do, when that’s at least 20% cheaper.'),
     h('ul', { class: 'rows' }, b.aisles.map(function (a) {
       return h('li', { class: 'stack' }, h('div', { class: 't' }, h('b', null, a.name), h('span', null, cap(a.product))),
         a.aisle === 'meat' ? h('div', { class: 'seg' }, h('span', { class: 'lbl' }, 'If it’s out'), h('span', { class: 'fixed' }, 'Swap the dinner, not the meat'))
@@ -1020,8 +1026,8 @@ function renderBrands(app) {
         h('div', { class: 't' }, h('b', null, x.name), h('span', null, joinDots([x.product, own ? ruleText(sub, dl) : 'As ' + a.name + ': ' + ruleText(sub, dl).toLowerCase()]))),
         h('button', { class: 'link', type: 'button', 'aria-expanded': String(!!open), 'aria-label': (open ? 'Done with ' : 'Change ') + x.name,
                       onclick: function () { brandOpen[x.ref] = !open; render(); } }, open ? 'Done' : 'Change')),
-      open ? [seg('If it’s out', [['', 'As the aisle']].concat(subs), x.sub, function (v) { setBrandRule(x, v, v === 'no' ? 'stick' : x.deals); }),
-              seg('On a deal', [['', 'As the aisle']].concat(deals), x.deals, function (v) { setBrandRule(x, x.sub, v); }, sub === 'no')] : null);
+      open ? [seg('If it’s out', [['', 'As aisle']].concat(subs), x.sub, function (v) { setBrandRule(x, v, v === 'no' ? 'stick' : x.deals); }),
+              seg('On a deal', [['', 'As aisle']].concat(deals), x.deals, function (v) { setBrandRule(x, x.sub, v); }, sub === 'no')] : null);
   }
   var look = b.items.filter(function (x) { return x.look; }), rest = b.items.filter(function (x) { return !x.look; });
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'biH' },
