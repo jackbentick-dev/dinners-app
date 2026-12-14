@@ -785,14 +785,14 @@ function orderSteps(p) {
   var sa = S.slotAsk || {}, slotBtn = p.n === 1 && at === 5 && sa.can ? [h('button', { class: 'btn primary', type: 'button', onclick: function () {
     act(call('requestSlot'), 'Sent to the Mac.' + (me === 'p1' ? ' You’ll get a notification when the slot’s booked.' : ''));
   } }, 'Book the slot')] : null;
-  var ready = 'When the trolley’s right, tap Book the slot: the Mac books a Monday morning Deliver More slot and Coles holds it about two hours while you check out.';
+  var ready = 'When the trolley’s right, tap Book the slot: the Mac books a Monday morning Deliver More slot, puts back anything Coles took out while there was no slot, and Coles holds the slot about two hours while you check out.';
   steps.push(st(at >= 6, at === 5, 'Check out in the Coles app',
     at >= 6 ? 'Done' + (p.row && p.row.total != null ? ': ' + money(p.row.total) + '.' : '.')
-      : p.n === 1 && w.slot ? 'Slot booked: ' + w.slot + ', Deliver More' + (w.slotHold ? '. Coles holds it until ' + clock(w.slotHold) + '. Not ready by then? No rush: let it lapse, and tap Book the slot here when the trolley’s right' : '')
+      : p.n === 1 && w.slot ? 'Slot booked: ' + w.slot + ', Deliver More' + (w.slotHold ? '. Coles holds it until ' + clock(w.slotHold) + '. Not ready by then? No rush: if it lapses, Coles takes out what only Deliver More stocks, and Book the slot (here, once it lapses) books it again and puts those back' : '')
         + '. Nothing is ordered until you check out and pay in the Coles app.'
-      : p.n === 1 && sa.pending ? 'Asked' + (sa.last && sa.last.who ? ' by ' + sa.last.who : '') + '. The Mac books a Monday morning Deliver More slot within half an hour while it’s awake at home (7am to 9pm), then Coles holds it about two hours.'
+      : p.n === 1 && sa.pending ? 'Asked' + (sa.last && sa.last.who ? ' by ' + sa.last.who : '') + '. The Mac books a Monday morning Deliver More slot within half an hour while it’s awake at home (7am to 9pm) and puts back anything Coles took out; then Coles holds the slot about two hours.'
       : p.n === 1 && sa.last && sa.last.status === 'no slot' ? 'The Mac couldn’t book it' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Pick a Monday morning Deliver More slot when you check out, or ask again.'
-      : p.n === 1 && at === 5 ? 'Take your time: swaps and changes are fine. ' + ready + ' Or pick the slot yourself at checkout.'
+      : p.n === 1 && at === 5 ? 'Take your time: swaps and changes are fine. ' + ready + ' (Picking the slot yourself at checkout won’t put back what Coles took out, like the nappies.)'
       : (p.n === 1 ? 'Pick a morning slot on ' + by : 'Pick a delivery slot that arrives by ' + by) + ', choose Deliver more, and pay. Nothing is ordered until you do.',
     slotBtn));
   steps.push(st(at >= 7, at === 6, at >= 6 ? (p.row ? p.row.detail : 'Ordered') : p.n === 1 ? 'Arrives ' + (w.slot ? w.slot.replace(/^\w+ \d+ \w+, /, by + ', ') : by + ' morning') : 'Arrives by ' + by,
