@@ -449,7 +449,7 @@ function render() {
   add(app, ratePanel());
   if (S.later.length) add(app, laterPanel());
   add(app, minePanel());
-  add(app, h('p', { class: 'foot' }, 'Changes reach the planner within two hours. Ticks and swaps show here straight away.'));
+  add(app, h('p', { class: 'foot' }, 'Ticks and swaps show here straight away. Everything else reaches the planner at its next check: 6pm on weekdays, and 10am, 2pm and 6pm Friday to Sunday.'));
 }
 
 // Approving is also the ask to fill the main order's trolley: the Mac adds it once the week is ready, and stops there.
@@ -492,7 +492,7 @@ function approvePanel() {
 function estimate() {
   var e = S.orders && S.orders.estimate;
   if (!e || e.total == null) return null;
-  if (e.stale) return h('p', { class: 'estimate' }, 'The cost updates once the planner has the new dinners, within two hours.');
+  if (e.stale) return h('p', { class: 'estimate' }, 'The cost updates once the planner has the new dinners, at its next check.');
   function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
   return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.');
 }
@@ -599,7 +599,7 @@ function fillPanel() {
     : st === 'not filled' ? 'Not filled yet.'
     : f.items.length + f.byHand.length + (f.items.length + f.byHand.length === 1 ? ' product' : ' products') + ', about ' + money(f.total) + '.';
   var told = S.who === 'p1' ? ' You’ll get a notification when it’s done.' : ' This panel shows when it’s done.';
-  var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm).' + told
+  var note = st === 'requested' ? 'It starts within half an hour once the Mac is awake at home with Chrome open (7am to 9pm, Friday to Sunday).' + told
     : st === 'filling' ? 'About 10 seconds a product.' + told
     : last && last.detail ? last.detail
     : f.order > 1 ? 'Check out the last order first: Coles has one trolley. The Mac adds this one at a person’s pace and stops there.'
@@ -616,7 +616,7 @@ function fillPanel() {
     f.order > 1 && f.total < f.min && !st ? h('p', { class: 'fine' }, h('span', { class: 'pill warn' }, 'Under Coles’ ' + money(f.min).replace('.00', '') + ' minimum'),
       ' Add more to this order, or wait.') : null,
     f.byHand.length && !st ? h('p', { class: 'fine' }, 'The Mac picks a product for: ' + f.byHand.join(', ') + '.') : null,
-    !st ? h('p', { class: 'fine' }, 'Away from the Mac? Order in the Coles app as usual. The agent reads your orders each evening and takes what you bought off the next order.') : null);
+    !st ? h('p', { class: 'fine' }, 'Away from the Mac? Order in the Coles app as usual. The agent reads your orders on Monday and Thursday evenings and takes what you bought off the next order.') : null);
 }
 
 function weekPanel() {
@@ -629,14 +629,14 @@ function weekPanel() {
 }
 
 // Tell the planner: free words become a house rule ("no coriander", "more fish", "cook for six on Thursday"), an order
-// item or a swap; the planner sorts it within two hours. The rules it follows are listed, each with Undo.
+// item or a swap; the planner sorts it at its next check. The rules it follows are listed, each with Undo.
 function rulesPanel() {
   var input = h('input', { class: 'field', name: 'tell', placeholder: 'No coriander, more fish…',
                            'aria-label': 'Tell the planner', autocomplete: 'off', maxlength: '200' });
   var form = h('form', { class: 'add', onsubmit: function (e) {
     e.preventDefault();
     var v = input.value.trim(); if (!v) return;
-    act(call('addRequest', 'tell', v), 'Sent. The planner takes it on within two hours.');
+    act(call('addRequest', 'tell', v), 'Sent. The planner takes it on at its next check.');
   } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Send'));
   var rows = S.told.map(function (t) {
     return h('li', null, h('div', { class: 't' }, h('b', null, t.what), h('span', null, 'From ' + t.who)), h('span', { class: 'pill' }, 'On its way'));
@@ -771,7 +771,7 @@ function orderSteps(p) {
   var fillBtn = fillNow && f.can && !f.pending && p.stage !== 'trolley' ? [h('button', { class: 'btn primary', type: 'button', onclick: function () {
     act(call('requestFill'), 'Sent to the Mac.' + (me === 'p1' ? ' You’ll get a notification when it’s done.' : ''));
   } }, f.last ? 'Try again' : 'Fill the trolley')] : null;
-  var fillD = p.stage === 'filling' ? (f.last && f.last.status === 'filling' ? 'Filling now on the Mac, about 10 seconds a product.' : 'Asked. It starts within half an hour while the Mac is awake at home with Chrome open (7am to 9pm).')
+  var fillD = p.stage === 'filling' ? (f.last && f.last.status === 'filling' ? 'Filling now on the Mac, about 10 seconds a product.' : 'Asked. It starts within half an hour while the Mac is awake at home with Chrome open (7am to 9pm, Friday to Sunday).')
     : p.stage === 'part' ? (p.row && p.row.detail ? p.row.detail + '. ' : '') + 'Add the rest in the Coles app, or ask again.'
     : at >= 5 ? 'In the Coles trolley.'
     : fillNow && f.can ? 'Either of you taps Fill the trolley; the Mac at home adds ' + (f.count + f.byHand.length) + ' products (about ' + whole(f.total) + ') at a person’s pace and stops there.'
@@ -790,7 +790,7 @@ function orderSteps(p) {
     at >= 6 ? 'Done' + (p.row && p.row.total != null ? ': ' + money(p.row.total) + '.' : '.')
       : p.n === 1 && w.slot ? 'Slot booked: ' + w.slot + ', Deliver More' + (w.slotHold ? '. Coles holds it until ' + clock(w.slotHold) + '. Not ready by then? No rush: if it lapses, Coles takes out what only Deliver More stocks, and Book the slot (here, once it lapses) books it again and puts those back' : '')
         + '. Nothing is ordered until you check out and pay in the Coles app.'
-      : p.n === 1 && sa.pending ? 'Asked' + (sa.last && sa.last.who ? ' by ' + sa.last.who : '') + '. The Mac books a Monday morning Deliver More slot within half an hour while it’s awake at home (7am to 9pm) and puts back anything Coles took out; then Coles holds the slot about two hours.'
+      : p.n === 1 && sa.pending ? 'Asked' + (sa.last && sa.last.who ? ' by ' + sa.last.who : '') + '. The Mac books a Monday morning Deliver More slot within half an hour while it’s awake at home (7am to 9pm, Friday to Sunday) and puts back anything Coles took out; then Coles holds the slot about two hours.'
       : p.n === 1 && sa.last && sa.last.status === 'no slot' ? 'The Mac couldn’t book it' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Pick a Monday morning Deliver More slot when you check out, or ask again.'
       : p.n === 1 && at === 5 ? 'Take your time: swaps and changes are fine. ' + ready + ' (Picking the slot yourself at checkout won’t put back what Coles took out, like the nappies.)'
       : (p.n === 1 ? 'Pick a morning slot on ' + by : 'Pick a delivery slot that arrives by ' + by) + ', choose Deliver more, and pay. Nothing is ordered until you do.',
