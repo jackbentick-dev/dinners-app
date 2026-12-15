@@ -382,7 +382,8 @@ function apiCall(fn, args) {
   }).then(function (j) {
     if (j.error) throw new Error(j.error);
     offline = false;
-    try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
+    if (fn !== 'getRecipe' && fn !== 'getPhotos')        // only the week is kept for opening offline, never a recipe or the photos
+      try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
     return j.state;
   });
 }
@@ -436,6 +437,7 @@ function greeting() {
 }
 
 function render() {
+  wantPhotos();
   var app = document.getElementById('app');
   app.textContent = '';
   document.getElementById('me').textContent = '';
@@ -1048,10 +1050,32 @@ function renderBrands(app) {
     } }, 'Looks right')));
 }
 
-// a product's photo from the Coles website (its image server, by product id); nothing when there's no id or no picture
+// a product's photo: the small copy from the planner (one download, kept on the phone: getPhotos), else Coles' own
+// image server by product id; a quiet blank square while the small copies are on their way; nothing with no id
+var PH = null, phAsked = false, phFailed = false;
+try { PH = JSON.parse(localStorage.getItem('dinners-photos') || 'null'); } catch (e) { PH = null; }
+function wantPhotos() {
+  if (!S || !S.photosV || (PH && PH.v === S.photosV) || phAsked) return;
+  phAsked = true;
+  call('getPhotos').then(function (p) {
+    if (!p || !p.map) throw new Error('no photos');
+    PH = p;
+    try { localStorage.setItem('dinners-photos', JSON.stringify(p)); } catch (e) { /* storage full: they're kept for this visit */ }
+    fillPhotos();
+  }).catch(function () { phFailed = true; fillPhotos(); });
+}
+function fillPhotos() {                              // swap each blank square for its photo, in place (no re-render, no jump)
+  Array.prototype.forEach.call(document.querySelectorAll('span.ph-img[data-pid]'), function (el) {
+    var img = photo(el.getAttribute('data-pid'));
+    if (img && img.tagName === 'IMG') el.parentNode.replaceChild(img, el);
+  });
+}
 function photo(id) {
   id = String(id || '');
   if (!/^\d{4,8}$/.test(id)) return null;
+  var small = PH && PH.map && PH.map[id];
+  if (small) return h('img', { class: 'ph-img', alt: '', 'aria-hidden': 'true', decoding: 'async', width: '48', height: '48', src: small });
+  if (S && S.photosV && !(PH && PH.v === S.photosV) && !phFailed) return h('span', { class: 'ph-img', 'aria-hidden': 'true', 'data-pid': id });
   return h('img', { class: 'ph-img', alt: '', 'aria-hidden': 'true', loading: 'lazy', decoding: 'async', width: '48', height: '48',
     src: 'https://cdn.productimages.coles.com.au/productimages/' + id.charAt(0) + '/' + id + '.jpg',
     onerror: function () { this.className = 'ph-img none'; } });
