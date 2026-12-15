@@ -133,8 +133,8 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); min-height: 52px; }
 .rows li:first-child { border-top: 0; }
 .rows .t { min-width: 0; flex: 1 1 auto; }
-.ph-img { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #fff; object-fit: contain; padding: 3px; box-sizing: border-box; }
-.ph-img.none { display: none; }
+.prod-img { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #fff; object-fit: contain; padding: 3px; box-sizing: border-box; }
+.prod-img.none { display: none; }
 .rows li.stack .head-row { display: flex; align-items: center; gap: 12px; }
 .rows .t b { font-weight: 500; display: block; }
 .rows .t span { font-size: 13px; color: var(--muted); }
@@ -213,7 +213,7 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .step button:disabled { opacity: 0.4; cursor: default; }
 .step .q { min-width: 26px; text-align: center; font-weight: 500; }
 .rows li.gone .t b { text-decoration: line-through; color: var(--muted); }
-.rows li.gone .ph-img { opacity: 0.4; }
+.rows li.gone .prod-img { opacity: 0.4; }
 details.more { margin-top: 8px; }
 .rows li.stack { display: block; }
 .seg { margin-top: 10px; }
@@ -1065,7 +1065,7 @@ function wantPhotos() {
   }).catch(function () { phFailed = true; fillPhotos(); });
 }
 function fillPhotos() {                              // swap each blank square for its photo, in place (no re-render, no jump)
-  Array.prototype.forEach.call(document.querySelectorAll('span.ph-img[data-pid]'), function (el) {
+  Array.prototype.forEach.call(document.querySelectorAll('span.prod-img[data-pid]'), function (el) {
     var img = productPhoto(el.getAttribute('data-pid'));
     if (img && img.tagName === 'IMG') el.parentNode.replaceChild(img, el);
   });
@@ -1074,11 +1074,11 @@ function productPhoto(id) {
   id = String(id || '');
   if (!/^\d{4,8}$/.test(id)) return null;
   var small = PH && PH.map && PH.map[id];
-  if (small) return h('img', { class: 'ph-img', alt: '', 'aria-hidden': 'true', decoding: 'async', width: '48', height: '48', src: small });
-  if (S && S.photosV && !(PH && PH.v === S.photosV) && !phFailed) return h('span', { class: 'ph-img', 'aria-hidden': 'true', 'data-pid': id });
-  return h('img', { class: 'ph-img', alt: '', 'aria-hidden': 'true', loading: 'lazy', decoding: 'async', width: '48', height: '48',
+  if (small) return h('img', { class: 'prod-img', alt: '', 'aria-hidden': 'true', decoding: 'async', width: '48', height: '48', src: small });
+  if (S && S.photosV && !(PH && PH.v === S.photosV) && !phFailed) return h('span', { class: 'prod-img', 'aria-hidden': 'true', 'data-pid': id });
+  return h('img', { class: 'prod-img', alt: '', 'aria-hidden': 'true', loading: 'lazy', decoding: 'async', width: '48', height: '48',
     src: 'https://cdn.productimages.coles.com.au/productimages/' + id.charAt(0) + '/' + id + '.jpg',
-    onerror: function () { this.className = 'ph-img none'; } });
+    onerror: function () { this.className = 'prod-img none'; } });
 }
 
 var saving = {};
