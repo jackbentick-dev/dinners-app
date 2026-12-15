@@ -1,6 +1,6 @@
 // Dinners home-screen app: keeps the screen itself on the phone so it opens instantly and without signal.
 // The week's state is not cached here: the page keeps the last one it saw (localStorage) and asks the script for news.
-var CACHE = 'dinners-96c2f08c55';
+var CACHE = 'dinners-e848feba54';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -31,6 +31,12 @@ self.addEventListener('fetch', function (e) {
         return hit || net;
       });
     }));
+  }
+  if (url.hostname === 'cdn.productimages.coles.com.au') {   // product photos: kept after the first load, so they show offline
+    e.respondWith(caches.open(CACHE).then(function (c) {
+      return c.match(req).then(function (hit) { return hit || fetch(req).then(function (r) { c.put(req, r.clone()); return r; }); });
+    }));
+    return;
   }
   // anything else (the planner's script) goes straight to the network
 });

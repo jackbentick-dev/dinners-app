@@ -132,7 +132,10 @@ h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); min-height: 52px; }
 .rows li:first-child { border-top: 0; }
-.rows .t { min-width: 0; }
+.rows .t { min-width: 0; flex: 1 1 auto; }
+.ph-img { flex: none; width: 48px; height: 48px; border-radius: 10px; background: #fff; object-fit: contain; padding: 3px; box-sizing: border-box; }
+.ph-img.none { display: none; }
+.rows li.stack .head-row { display: flex; align-items: center; gap: 12px; }
 .rows .t b { font-weight: 500; display: block; }
 .rows .t span { font-size: 13px; color: var(--muted); }
 .two { display: flex; gap: 4px; flex: none; }
@@ -210,6 +213,7 @@ main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .step button:disabled { opacity: 0.4; cursor: default; }
 .step .q { min-width: 26px; text-align: center; font-weight: 500; }
 .rows li.gone .t b { text-decoration: line-through; color: var(--muted); }
+.rows li.gone .ph-img { opacity: 0.4; }
 details.more { margin-top: 8px; }
 .rows li.stack { display: block; }
 .seg { margin-top: 10px; }
@@ -893,7 +897,7 @@ function renderShopping(app) {
           onclick: function () { setQty(l, title, q + 1 === planned(l) ? null : q + 1); } }, '+')));
     var e = E[l.ref];
     var changed = e && e.qty != null && !gone && !l.off ? 'changed from ' + l.qty : '';
-    return h('li', { class: gone && !l.off ? 'gone' : null }, h('div', { class: 't' }, h('b', null, title), h('span', null, joinDots([sub, changed]))), right);
+    return h('li', { class: gone && !l.off ? 'gone' : null }, photo(l.ref), h('div', { class: 't' }, h('b', null, title), h('span', null, joinDots([sub, changed]))), right);
   }
   var dinnersCost = sum(lines) * sh.discount, regsCost = sum(regs), otherCost = sum(other);
   var buying = function (ls) { return ls.filter(function (l) { return qtyOf(l) > 0; }).length; };
@@ -949,9 +953,9 @@ function renderShopping(app) {
   function asked(label) {
     return S.pantry.filter(function (p) { return p.what.toLowerCase() === label.toLowerCase(); })[0];
   }
-  function homeRow(label, sub) {
+  function homeRow(label, sub, id) {
     var a = asked(label);
-    return h('li', null, h('div', { class: 't' }, h('b', null, label), h('span', null, sub)),
+    return h('li', null, photo(id), h('div', { class: 't' }, h('b', null, label), h('span', null, sub)),
       a ? statusPill(a.status) : h('button', { class: 'link', type: 'button', 'aria-label': 'Add ' + label + ' to the trolley', onclick: function () {
         act(call('addRequest', 'pantry', label), label + goesOn());
       } }, 'Add'));
@@ -962,7 +966,7 @@ function renderShopping(app) {
   var onOrder = regs.concat(other).map(function (r) { return r.name.toLowerCase(); });
   var used = sh.used.map(function (u) { return homeRow(nameOf(u.key), joinDots(['Uses ' + amount(u) + ' left from an earlier shop', 'for ' + u.for.join(', ')])); });
   var staples = sh.staples.filter(function (x) { return onOrder.indexOf(nameOf(x.key).toLowerCase()) < 0; })
-    .map(function (x) { return homeRow(nameOf(x.key), 'for ' + x.for.join(', ')); });
+    .map(function (x) { return homeRow(nameOf(x.key), 'for ' + x.for.join(', '), x.id); });
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'shoH' },
     h('div', { class: 'ph' }, h('h2', { id: 'shoH' }, 'Already at home'), h('span', { class: 'meta' }, 'Out of something? Tap Add')),
     used.length ? [h('p', { class: 'group' }, 'Left from earlier shops'), h('ul', { class: 'rows' }, used)] : null,
@@ -1022,7 +1026,7 @@ function renderBrands(app) {
     var a = aisleOf(x.aisle), sub = x.sub || a.sub, dl = sub === 'no' ? 'stick' : x.deals || a.deals, own = !!(x.sub || x.deals);
     var open = brandOpen[x.ref];
     return h('li', { class: 'stack' },
-      h('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:center' },
+      h('div', { class: 'head-row' }, photo(x.ref),
         h('div', { class: 't' }, h('b', null, x.name), h('span', null, joinDots([x.product, own ? ruleText(sub, dl) : 'As ' + a.name + ': ' + ruleText(sub, dl).toLowerCase()]))),
         h('button', { class: 'link', type: 'button', 'aria-expanded': String(!!open), 'aria-label': (open ? 'Done with ' : 'Change ') + x.name,
                       onclick: function () { brandOpen[x.ref] = !open; render(); } }, open ? 'Done' : 'Change')),
@@ -1042,6 +1046,15 @@ function renderBrands(app) {
     h('button', { class: 'btn primary', type: 'button', onclick: function () {
       act(call('setBrand', 'all', '', ''), 'Saved. The Mac follows these from the next fill.').then(function () { setTab('shopping'); });
     } }, 'Looks right')));
+}
+
+// a product's photo from the Coles website (its image server, by product id); nothing when there's no id or no picture
+function photo(id) {
+  id = String(id || '');
+  if (!/^\d{4,8}$/.test(id)) return null;
+  return h('img', { class: 'ph-img', alt: '', 'aria-hidden': 'true', loading: 'lazy', decoding: 'async', width: '48', height: '48',
+    src: 'https://cdn.productimages.coles.com.au/productimages/' + id.charAt(0) + '/' + id + '.jpg',
+    onerror: function () { this.className = 'ph-img none'; } });
 }
 
 var saving = {};
