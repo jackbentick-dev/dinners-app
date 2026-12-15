@@ -289,6 +289,15 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
   -webkit-box-orient: vertical; overflow: hidden; }
 .rail.hero .rc .rt { font: 400 26px/1.1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin-top: 12px; -webkit-line-clamp: 2; }
 .rc .rm { font-size: 13px; color: var(--muted); margin: 0 2px; }
+.rc .rm .was, .cost-two .scratch b { color: var(--muted); font-weight: 400; }
+.rc .rm .was { margin-left: 5px; }
+.rc .flag { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); font-size: 12px; font-weight: 600; line-height: 22px;
+  padding: 0 9px; border-radius: 999px; background: var(--accent); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cost-two { display: flex; gap: 28px; margin: 0 0 6px; }
+.cost-two div { display: flex; flex-direction: column; }
+.cost-two b { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.cost-two span { font-size: 14px; color: var(--muted); }
+.rv-cost .rv-need li span:last-child { white-space: normal; }
 .rx-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
 @media (min-width: 600px) { .rx-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
 .rv-nights { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -534,7 +543,7 @@ function nightRow(n, opts) {
   var r = n.recipe;
   var parts = n.date.split('-');
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Not planned';
-  var line2 = r ? joinDots([mins(r.minutes), r.cost != null ? money(r.cost) + ' a serve' : '', r.source]) : n.kind === 'planner' ? 'Chosen on Friday' : '';
+  var line2 = r ? joinDots([mins(r.minutes), costOf(r) != null ? money(costOf(r)) + ' a serve' : '', r.source]) : n.kind === 'planner' ? 'Chosen on Friday' : '';
   var pills = [];
   if (r && r.weekend) pills.push(h('span', { class: 'pill' }, 'Weekend cook'));
   if (r && r.lunch && !opts.compact) pills.push(h('span', { class: 'pill' }, 'Makes ' + S.names.p2 + '’s lunch'));
@@ -1114,9 +1123,28 @@ function recipeCard(r, onWeek, size) {
   function none() { return h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner')); }
   var img = r.photo ? photo(r.photo, { sizes: size || '(min-width: 600px) 210px, 45vw', fail: function (i) { i.replaceWith(none()); } }) : none();
   return h('button', { class: 'rc', type: 'button', 'aria-label': r.title + (onWeek ? ', on ' + onWeek : ''), onclick: function () { openRecipe(r, r.title); } },
-    h('div', { class: 'ph-img' }, img, onWeek ? h('span', { class: 'on' }, onWeek) : null),
+    h('div', { class: 'ph-img' }, img, onWeek ? h('span', { class: 'on' }, onWeek) : null, valueFlag(r) ? h('span', { class: 'flag' }, valueFlag(r)) : null),
     h('div', { class: 'rt' }, r.title),
-    h('div', { class: 'rm' }, joinDots([mins(r.minutes), r.cost != null ? money(r.cost) + ' a serve' : ''])));
+    h('div', { class: 'rm' }, mins(r.minutes) ? mins(r.minutes) + ' · ' : '', costLine(r)));
+}
+// what a dinner costs a serve this week (Code.gs recipeValues_: after what's at home, what other dinners buy, specials
+// and Flybuys), with the from-scratch cost struck through when this week's is clearly less; else the recipe's own cost
+function costOf(r) { return r.value ? r.value.week : r.cost; }
+function valueSaving(r) { return r.value ? r.value.scratch - r.value.week : 0; }
+function costLine(r) {
+  if (!r.value) return r.cost != null ? money(r.cost) + ' a serve' : '';
+  var v = r.value, cheaper = v.scratch - v.week >= 0.5 && v.week < v.scratch * 0.85;
+  return h('span', null, money(v.week), cheaper ? h('s', { class: 'was', 'aria-label': 'from scratch ' + money(v.scratch) }, money(v.scratch)) : null, ' a serve');
+}
+// one flag on the photo: a big special first ("Half price salmon"), else what it uses up from home
+function valueFlag(r) {
+  var v = r.value;
+  if (!v) return '';
+  var d = v.deals.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
+  if (d && d.pct >= 45) return 'Half price ' + d.key.replace(/_/g, ' ');
+  if (d && d.pct >= 25) return cap(d.key.replace(/_/g, ' ')) + ' ' + d.pct + '% off';
+  if (v.usesUp && v.usesUp.length) return 'Uses up ' + v.usesUp.slice(0, 2).map(function (k) { return k.replace(/_/g, ' '); }).join(' and ');
+  return '';
 }
 function renderRecipes(app) {
   var all = S.recipes.slice().sort(byFit), onWeek = {};
@@ -1132,7 +1160,7 @@ function renderRecipes(app) {
     ['lamb', 'Lamb', function (r) { return r.protein === 'lamb'; }],
     ['pork', 'Pork', function (r) { return r.protein === 'pork'; }],
     ['meatfree', 'Meat-free', function (r) { return r.protein === 'meatfree'; }],
-    ['cheap', 'Under $4 a serve', function (r) { return r.cost != null && r.cost < 4; }],
+    ['cheap', 'Under $4 a serve', function (r) { return costOf(r) != null && costOf(r) < 4; }],
     ['weekend', 'Weekend cooks', function (r) { return r.weekend; }]
   ];
   add(app, h('div', { class: 'head' }, h('h1', null, 'Recipes'),
@@ -1183,6 +1211,10 @@ function renderRecipes(app) {
   });
   all.forEach(function (r) { if (picks.length < 8 && !onWeek[r.id] && r.photo && picks.indexOf(r) < 0) picks.push(r); });
   add(app, shelf('Picks for you', picks, null, true));
+  // good value: what's at home, what's on special and what the week already buys make it much cheaper than from scratch
+  var value = all.filter(function (r) { return !onWeek[r.id] && r.value && valueSaving(r) >= 1; })
+    .sort(function (a, b) { return valueSaving(b) - valueSaving(a) || a.title.localeCompare(b.title); }).slice(0, 12);
+  if (value.length) add(app, shelf('Good value this week', value, null, false));
   SHELVES.forEach(function (s) {
     var list = all.filter(s[2]);
     if (s[0] === 'week') list.sort(function (a, b) { return DAYS.indexOf(onWeekNight[a.id]) - DAYS.indexOf(onWeekNight[b.id]); });
@@ -1223,6 +1255,7 @@ function openRecipe(r, title) {
   add(b, h('h1', { id: 'rvTitle' }, title));
   add(b, h('p', { class: 'rv-meta' }, joinDots([mins(r.minutes), r.source])));
   if (c.cook) add(b, h('p', { class: 'rv-meta' }, c.cook));
+  if (r.value) add(b, costPanel(r));
   if (c.first.length) {
     add(b, h('h2', null, 'Before you start'));
     add(b, h('ul', { class: 'rv-first' }, c.first.map(function (x) { return h('li', null, x); })));
@@ -1272,6 +1305,24 @@ function openRecipe(r, title) {
   el.scrollTop = 0;
   keepAwake();
   setTimeout(function () { el.querySelector('.rv-bar .link').focus({ preventScroll: true }); }, 60);
+}
+// what the dinner costs: from scratch against this week, and why they differ
+function costPanel(r) {
+  var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); }, list = function (ks) { return ks.map(nm).join(', '); };
+  var why = [];
+  v.deals.forEach(function (d) { why.push(['On special', cap(nm(d.key)) + ' ' + money(d.each) + ', usually ' + money(d.usual) + ' (' + d.pct + '% off)']); });
+  if (v.uses.length) why.push(['Uses up from home', cap(list(v.uses))]);
+  if (v.shared.length) why.push(['Another dinner already buys', cap(list(v.shared))]);
+  v.fb.forEach(function (f) { why.push(['Flybuys', money(f.dollars) + ' back on ' + nm(f.key) + ': ' + f.offer]); });
+  return h('section', { class: 'rv-cost', 'aria-label': 'What it costs' },
+    h('h2', null, 'What it costs'),
+    h('div', { class: 'cost-two' },
+      h('div', null, h('b', null, money(v.week)), h('span', null, 'a serve this week')),
+      h('div', { class: 'scratch' }, h('b', null, money(v.scratch)), h('span', null, 'a serve from scratch'))),
+    why.length ? h('ul', { class: 'rv-need' }, why.map(function (w) { return h('li', null, h('span', null, w[0]), h('span', null, w[1])); })) : null,
+    h('p', { class: 'rv-note' }, 'From scratch: everything bought new at usual prices, in whole packs. This week: what it adds to the shop, '
+      + 'after what’s at home, what the other dinners buy, specials and Flybuys. Both after the Coles discount; pantry staples aren’t counted.'
+      + (v.rough ? ' Some prices are estimates.' : '')));
 }
 function closeRecipe() {
   reading = null;
