@@ -1320,31 +1320,34 @@ function keyFor(u, r) {                         // what a card line is: the firs
 function onShopWeek(r) {
   return !!(S.shopping && S.week && S.week.start && S.week.nights.some(function (n) { return n.recipe && n.recipe.id === r.id; }));
 }
-function needAct(id, p, msg) {
-  needBusy[id] = 1; refreshNeed();
-  act(p, msg).then(function () { delete needBusy[id]; refreshNeed(); });
+// a move shows at once: the item in its new list and the cost with it (value.each), until the server's own state
+// arrives with the exact figures a moment later; if the call fails it goes back
+var flips = {};
+function needAct(id, p, msg, home) {
+  flips[id] = home; refreshNeed(); toast(msg);
+  act(p, null).then(function () { delete flips[id]; refreshNeed(); });
 }
 function needItems(r, use) {
   var sh = S.shopping, live = onShopWeek(r);
-  return use.map(function (u) {
+  var items = use.map(function (u) {
     var k = keyFor(u, r), label = k ? nameOf(k) : cap(u.what), id = k || label, it = { u: u, key: k, id: id, label: label, sub: '' };
     var at = S.athome || {};
     var ask = S.pantry.filter(function (p) { return p.what.toLowerCase() === label.toLowerCase(); })[0];
     if (!live) {                       // not on next week: the moves change what's at home (and staples go on the order)
       it.buy = !!(k && r.value && (r.value.buys || []).indexOf(k) >= 0);
-      if (it.buy) { if (k) it.move = function () { needAct(id, call('setHome', k, 'have'), label + ' is counted at home.'); }; return it; }
+      if (it.buy) { if (k) it.move = function () { needAct(id, call('setHome', k, 'have'), label + ' is counted at home.', true); }; return it; }
       if (k && at[k]) {
         it.sub = at[k] === 'have' ? 'you said it’s at home' : 'at home';
-        it.move = function () { needAct(id, call('setHome', k, 'gone'), label + ' is off what’s at home.'); };
+        it.move = function () { needAct(id, call('setHome', k, 'gone'), label + ' is off what’s at home.', false); };
         return it;
       }
       if (ask) {
         it.buy = true; it.sub = 'on the next order, added by ' + ask.who;
-        if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.'); };
+        if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.', true); };
         return it;
       }
       it.sub = u.where === 'pantry' ? 'in the cupboard' : u.where === 'freezer' ? 'in the freezer' : u.where === 'fridge' ? 'in the fridge' : '';
-      it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn()); };
+      it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn(), false); };
       return it;
     }
     var L = k ? (sh.dinners || []).filter(function (l) { return l.key === k; })[0] : null;
@@ -1376,21 +1379,26 @@ function needItems(r, use) {
         : joinDots(['left from an earlier shop', by ? 'use by ' + by : '']);
       it.move = function () {
         stuck.forEach(function (l) { setQty(l, label, null); });
-        needAct(id, call('setHome', k, 'gone'), label + ' goes on the shop.');
+        needAct(id, call('setHome', k, 'gone'), label + ' goes on the shop.', false);
       };
       return it;
     }
     if (ask) {
       it.buy = true;
       it.sub = 'added by ' + ask.who;
-      if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.'); };
+      if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.', true); };
       return it;
     }
     it.buy = false;
     it.sub = u.where === 'pantry' ? 'in the cupboard' : u.where === 'freezer' ? 'in the freezer' : u.where === 'fridge' ? 'in the fridge' : '';
-    it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn()); };
+    it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn(), false); };
     return it;
   });
+  items.forEach(function (it) {                     // moved a moment ago: shown where it's going
+    if (!flips.hasOwnProperty(it.id) || it.buy === !flips[it.id]) return;
+    it.buy = !flips[it.id]; it.sub = it.buy ? 'going on the shop' : 'you said it’s at home'; it.move = null; it.pending = true;
+  });
+  return items;
 }
 // Don't need: off the shop, and counted at home in the leftovers (setHome "at home": the Mac adds a pack of it to
 // leftovers.csv, so later weeks know it's there). Need it undoes both. The Mac never takes things out of the trolley.
@@ -1399,7 +1407,7 @@ function dontNeed(L, k, label, off, others, inTrolley, saidHave) {
       + (inTrolley ? '. It’s in the trolley: take it out in the Coles app.' : '.') : label + ' is back on the shop.';
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
   if (inTrolley || !k || !off) setQty(L, label, off ? 0 : null);
-  if (k && (off || saidHave)) needAct(k, call('setHome', k, off ? 'have' : 'gone'), msg); else toast(msg);
+  if (k && (off || saidHave)) needAct(k, call('setHome', k, off ? 'have' : 'gone'), msg, off); else toast(msg);
 }
 function fillNeed(nb, r, c) {
   nb.textContent = '';
@@ -1425,7 +1433,7 @@ function fillNeed(nb, r, c) {
     return h('li', null,
       h('div', { class: 'w' }, h('span', null, it.u.what), it.sub ? h('small', null, it.sub) : null),
       h('span', { class: 'amt' }, it.u.amount),
-      it.move ? h('button', { class: 'chip', type: 'button', disabled: busy ? 'disabled' : null, onclick: it.move,
+      it.move || it.pending ? h('button', { class: 'chip', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
   }
   add(nb, h('h3', null, 'To buy' + (buy.length ? ' (' + buy.length + ')' : '')));
@@ -1440,6 +1448,8 @@ function refreshNeed() {
   if (!nb || !rvNow) return;
   var r = (S.recipes || []).filter(function (x) { return x.id === rvNow.id; })[0] || rvNow.r;
   fillNeed(nb, r, S.cards[rvNow.id] || rvNow.c);
+  var cp = document.getElementById('rvCost');
+  if (cp && r.value) cp.replaceWith(costPanel(r));
 }
 
 function openRecipe(r, title) {
@@ -1517,13 +1527,16 @@ function openRecipe(r, title) {
 // Kept short (16 Dec 2026): two figures, and a special if there is one. The lists below say what's bought.
 function costPanel(r) {
   var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); };
+  var adj = 0;                                        // moves not yet back from the server (needAct)
+  Object.keys(flips).forEach(function (k) { if (v.each && v.each[k] != null && v.keys.indexOf(k) >= 0) adj += flips[k] ? -v.each[k] : v.each[k]; });
+  var week = Math.max(0, Math.round((v.week + adj) * 100) / 100);
   var notes = v.deals.map(function (d) {
     var since = d.low && d.since ? new Date(d.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
     return cap(nm(d.key)) + ' is ' + (d.pct >= 45 ? 'half price' : d.pct + '% off') + (since ? ', the lowest since ' + since : '') + '.';
   }).concat(v.fb.map(function (f) { return money(f.dollars) + ' back in Flybuys on ' + nm(f.key) + '.'; }));
-  return h('section', { class: 'rv-cost', 'aria-label': 'What it costs' },
+  return h('section', { class: 'rv-cost', id: 'rvCost', 'aria-label': 'What it costs', 'aria-live': 'polite' },
     h('div', { class: 'cost-two' },
-      h('div', null, h('b', null, money(v.week)), h('span', null, 'this week')),
+      h('div', null, h('b', null, money(week)), h('span', null, 'this week')),
       h('div', { class: 'scratch' }, h('b', null, money(v.scratch)), h('span', null, 'from scratch'))),
     notes.length ? h('p', { class: 'rv-note', style: 'margin:8px 0 0' }, notes.join(' ')) : null);
 }
