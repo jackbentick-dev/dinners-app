@@ -344,7 +344,10 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
 .rv-move li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--rule); }
 .rv-move .w { display: grid; gap: 1px; min-width: 0; }
 .rv-move .w small { color: var(--muted); font-size: 13px; }
-.rv-move .amt { color: var(--muted); white-space: nowrap; text-align: right; }
+.rv-move .amt { color: var(--muted); white-space: nowrap; text-align: right; display: grid; gap: 1px; }
+.rv-move .amt b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rv-sum { display: flex; justify-content: space-between; font-size: 16px; padding: 10px 0 0; border-top: 1px solid var(--rule); margin: 0; }
+.rv-sum b { font-variant-numeric: tabular-nums; }
 .rv-move .chip { height: 32px; font-size: 13px; padding: 0 12px; min-width: 72px; }
 .rv-move .chip:active { transform: scale(.96); }
 .rv-empty { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
@@ -1444,11 +1447,20 @@ function fillNeed(nb, r, c) {
   }
   var items = needItems(r, use), live = onShopWeek(r);
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
+  // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
+  var v = r.value, priced = {}, shown = 0;
+  var priceOf = function (it) {
+    if (!v || !v.cost || !it.key || priced[it.key] || !v.cost.hasOwnProperty(it.key)) return null;
+    priced[it.key] = 1;
+    var c = itemCost(r, it.key, it.id);
+    shown += c;
+    return c;
+  };
   function row(it) {
-    var busy = needBusy[it.id];
+    var busy = needBusy[it.id], pr = priceOf(it);
     return h('li', null,
       h('div', { class: 'w' }, h('span', null, it.u.what), it.sub ? h('small', null, it.sub) : null),
-      h('span', { class: 'amt' }, it.u.amount),
+      h('span', { class: 'amt' }, h('span', null, it.u.amount), pr != null ? h('b', null, cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'chip', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
   }
@@ -1456,6 +1468,11 @@ function fillNeed(nb, r, c) {
   add(nb, buy.length ? h('ul', { class: 'rv-move' }, buy.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing to buy: it’s all at home.'));
   add(nb, h('h3', null, 'At home' + (home.length ? ' (' + home.length + ')' : '')));
   add(nb, home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing: the shop buys it all.'));
+  if (v && v.cost) {
+    var total = weekCost(r), rest = Math.round((total - shown) * 100) / 100;
+    if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum', style: 'border-top:0;padding-top:0' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
+    add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, money(total))));
+  }
   add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, cur ? 'From this week’s shop. Out of something? Tap Need it and it goes on the next order.'
     : live ? 'Wrong? Tap Don’t need or Need it. The Shopping tab and what’s at home change too.'
     : 'What it would need from next week’s shop. Don’t need and Need it change what’s at home.'));
@@ -1542,12 +1559,25 @@ function openRecipe(r, title) {
 }
 // what the dinner costs, in all: this week (after what's at home, what other dinners buy, specials) and from scratch.
 // Kept short (16 Dec 2026): two figures, and a special if there is one. The lists below say what's bought.
+// an item's share of this week's cost: the server's, or straight after a Don't need (nothing) or a Need it
+// (a pack of it) until the server's answer is back. This week's dinners don't move: their shop is paid for.
+function itemCost(r, k, id) {
+  var v = r.value, c = v.cost && v.cost[k] != null ? v.cost[k] : 0;
+  if (!onShopWeek(r) && isCur(r)) return c;
+  if (flips.hasOwnProperty(id != null ? id : k)) return flips[id != null ? id : k] ? 0 : (v.each && v.each[k] != null ? v.each[k] : c);
+  return c;
+}
+function weekCost(r) {                               // the total, moved by the taps not yet back: the items add up to it
+  var v = r.value, t = v.week;
+  if (onShopWeek(r) || !isCur(r)) Object.keys(flips).forEach(function (k) {
+    if (v.keys.indexOf(k) >= 0 && v.cost && v.cost.hasOwnProperty(k)) t += itemCost(r, k, k) - v.cost[k];
+  });
+  return Math.max(0, Math.round(t * 100) / 100);
+}
+function cents(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2); }
 function costPanel(r) {
   var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); };
-  var adj = 0;                                        // moves not yet back from the server (needAct)
-  if (!onShopWeek(r) && isCur(r)) adj = NaN;          // this week's dinner: its shop is paid for, the cost doesn't move
-  else Object.keys(flips).forEach(function (k) { if (v.each && v.each[k] != null && v.keys.indexOf(k) >= 0) adj += flips[k] ? -v.each[k] : v.each[k]; });
-  var week = isNaN(adj) ? v.week : Math.max(0, Math.round((v.week + adj) * 100) / 100);
+  var week = v.cost ? weekCost(r) : v.week;
   var notes = v.deals.map(function (d) {
     var since = d.low && d.since ? new Date(d.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
     return cap(nm(d.key)) + ' is ' + (d.pct >= 45 ? 'half price' : d.pct + '% off') + (since ? ', the lowest since ' + since : '') + '.';
