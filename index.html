@@ -1456,10 +1456,17 @@ function fillNeed(nb, r, c) {
     shown += c;
     return c;
   };
+  // why an item adds nothing: a staple isn't costed per dinner; another dinner's pack already covers it
+  var why = function (it, pr) {
+    if (pr !== 0 || !it.key || !v || !(onShopWeek(r) || !cur)) return '';
+    if ((v.staples || []).indexOf(it.key) >= 0) return 'a cupboard staple: not costed per dinner';
+    if (it.buy && (v.shared || []).indexOf(it.key) >= 0) return 'another dinner’s pack covers it';
+    return '';
+  };
   function row(it) {
-    var busy = needBusy[it.id], pr = priceOf(it);
+    var busy = needBusy[it.id], pr = priceOf(it), w = why(it, pr), sub = [it.sub, w].filter(Boolean).join(' · ');
     return h('li', null,
-      h('div', { class: 'w' }, h('span', null, it.u.what), it.sub ? h('small', null, it.sub) : null),
+      h('div', { class: 'w' }, h('span', null, it.u.what), sub ? h('small', null, sub) : null),
       h('span', { class: 'amt' }, h('span', null, it.u.amount), pr != null ? h('b', null, cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'chip', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
