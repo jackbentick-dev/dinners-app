@@ -1317,6 +1317,7 @@ function keyFor(u, r) {                         // what a card line is: the firs
   var ks = u.keys || [], mine = (r.value && r.value.keys) || [];
   return ks.filter(function (k) { return mine.indexOf(k) >= 0; })[0] || ks[0] || '';
 }
+function isCur(r) { return [S.tonight, S.tomorrow].some(function (t) { return t && t.recipe && t.recipe.id === r.id; }); }
 function onShopWeek(r) {
   return !!(S.shopping && S.week && S.week.start && S.week.nights.some(function (n) { return n.recipe && n.recipe.id === r.id; }));
 }
@@ -1333,6 +1334,21 @@ function needItems(r, use) {
     var k = keyFor(u, r), label = k ? nameOf(k) : cap(u.what), id = k || label, it = { u: u, key: k, id: id, label: label, sub: '' };
     var at = S.athome || {};
     var ask = S.pantry.filter(function (p) { return p.what.toLowerCase() === label.toLowerCase(); })[0];
+    var where = u.where === 'pantry' ? 'in the cupboard' : u.where === 'freezer' ? 'in the freezer' : u.where === 'fridge' ? 'in the fridge' : '';
+    if (!live && isCur(r)) {           // tonight's or tomorrow's, from this week's shop: all at home; Need it = out of it
+      var words = cap(u.what), asked = S.pantry.filter(function (p) { return p.what.toLowerCase() === words.toLowerCase(); })[0];
+      if (asked) {                     // asked for in the recipe's own words ("Spaghetti", not the planner's "Penne")
+        it.buy = true; it.sub = 'on the next order';
+        if (!/^(done|needs)/.test(asked.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + words), words + ' comes off the order.', true); };
+        return it;
+      }
+      it.sub = where;
+      it.move = function () {
+        if (k && at[k]) call('setHome', k, 'gone').catch(function () { /* the order still gets it */ });
+        needAct(id, call('addRequest', 'pantry', words), words + goesOn(), false);
+      };
+      return it;
+    }
     if (!live) {                       // not on next week: the moves change what's at home (and staples go on the order)
       it.buy = !!(k && r.value && (r.value.buys || []).indexOf(k) >= 0);
       if (it.buy) { if (k) it.move = function () { needAct(id, call('setHome', k, 'have'), label + ' is counted at home.', true); }; return it; }
@@ -1416,8 +1432,8 @@ function fillNeed(nb, r, c) {
     .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; });
   if (!use.length) return;
   add(nb, h('h2', null, 'You’ll need'));
-  var cur = [S.tonight, S.tomorrow].some(function (t) { return t && t.recipe && t.recipe.id === r.id; });
-  if (!onShopWeek(r) && (cur || !r.value || !r.value.buys) && c.use.length) {      // this week's dinner (shopped) or no costing: as cooked
+  var cur = !onShopWeek(r) && isCur(r);
+  if (!onShopWeek(r) && !cur && (!r.value || !r.value.buys) && c.use.length) {      // no costing: as cooked
     [['fridge', 'From the fridge'], ['freezer', 'From the freezer'], ['pantry', 'From the pantry'], ['', 'Also']].forEach(function (g) {
       var items = c.use.filter(function (u) { return g[0] ? u.where === g[0] : ['fridge', 'freezer', 'pantry'].indexOf(u.where) < 0; });
       if (!items.length) return;
@@ -1440,7 +1456,8 @@ function fillNeed(nb, r, c) {
   add(nb, buy.length ? h('ul', { class: 'rv-move' }, buy.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing to buy: it’s all at home.'));
   add(nb, h('h3', null, 'At home' + (home.length ? ' (' + home.length + ')' : '')));
   add(nb, home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing: the shop buys it all.'));
-  add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, live ? 'Wrong? Tap Don’t need or Need it. The Shopping tab and what’s at home change too.'
+  add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, cur ? 'From this week’s shop. Out of something? Tap Need it and it goes on the next order.'
+    : live ? 'Wrong? Tap Don’t need or Need it. The Shopping tab and what’s at home change too.'
     : 'What it would need from next week’s shop. Don’t need and Need it change what’s at home.'));
 }
 function refreshNeed() {
@@ -1528,8 +1545,9 @@ function openRecipe(r, title) {
 function costPanel(r) {
   var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); };
   var adj = 0;                                        // moves not yet back from the server (needAct)
-  Object.keys(flips).forEach(function (k) { if (v.each && v.each[k] != null && v.keys.indexOf(k) >= 0) adj += flips[k] ? -v.each[k] : v.each[k]; });
-  var week = Math.max(0, Math.round((v.week + adj) * 100) / 100);
+  if (!onShopWeek(r) && isCur(r)) adj = NaN;          // this week's dinner: its shop is paid for, the cost doesn't move
+  else Object.keys(flips).forEach(function (k) { if (v.each && v.each[k] != null && v.keys.indexOf(k) >= 0) adj += flips[k] ? -v.each[k] : v.each[k]; });
+  var week = isNaN(adj) ? v.week : Math.max(0, Math.round((v.week + adj) * 100) / 100);
   var notes = v.deals.map(function (d) {
     var since = d.low && d.since ? new Date(d.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
     return cap(nm(d.key)) + ' is ' + (d.pct >= 45 ? 'half price' : d.pct + '% off') + (since ? ', the lowest since ' + since : '') + '.';
