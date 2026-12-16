@@ -944,6 +944,7 @@ function renderShopping(app) {
   function itemRow(l, title, sub) {
     var q = qtyOf(l), gone = q === 0, right;
     if (/^(removed|missed)$/.test(l.status) && l.paid == null) right = h('div', { class: 'end' }, shopPill(l.status));
+    else if (fixed(l) && gone) right = h('div', { class: 'end' }, h('span', { class: 'p quiet' }, 'Not needed'), mixed ? shopPill(l.status) : null);
     else if (fixed(l)) right = h('div', { class: 'end' }, price(l, q > 1 ? q + ' for ' : ''), mixed ? shopPill(l.status) : null);   // no stepper, so say how many
     else if (gone) right = h('div', { class: 'end' },
       l.off ? null : h('span', { class: 'p quiet' }, 'Not buying'),
@@ -958,6 +959,7 @@ function renderShopping(app) {
           onclick: function () { setQty(l, title, q + 1 === planned(l) ? null : q + 1); } }, '+')));
     var e = E[l.ref];
     var changed = e && e.qty != null && !gone && !l.off ? 'changed from ' + l.qty : '';
+    if (gone && fixed(l) && /^(trolley|waiting|later)$/.test(l.status)) changed = 'not needed: take it out in the Coles app';
     return h('li', { class: gone && !l.off ? 'gone' : null }, productPhoto(l.pic || l.ref), h('div', { class: 't' }, h('b', null, title), h('span', null, joinDots([sub, changed]))), right);
   }
   var dinnersCost = sum(lines) * sh.discount, regsCost = sum(regs), otherCost = sum(other);
@@ -1332,17 +1334,17 @@ function needItems(r, use) {
       var q = lineQty(L), others = L.for.filter(function (t) { return t !== r.title; }), also = others.length ? 'also for ' + others.join(', ') : '';
       var st = L.status;
       if (st === 'delivered' || (st === 'removed' && L.paid == null)) { it.buy = false; it.sub = st === 'delivered' ? 'came in the shop' : 'taken off the order'; return it; }
-      if (/^(ordered|trolley|waiting|missed)$/.test(st) || (S.week.built && st === 'later')) {
+      var inTrolley = /^(trolley|waiting)$/.test(st) || (S.week.built && st === 'later');
+      if (/^(ordered|missed)$/.test(st)) {
         it.buy = true;
-        it.sub = joinDots([{ ordered: 'ordered', trolley: 'in the trolley', waiting: 'going in the trolley', missed: 'Coles didn’t have it', later: 'on the next shop' }[st], also]);
+        it.sub = joinDots([{ ordered: 'ordered', missed: 'Coles didn’t have it' }[st], also]);
         return it;
       }
-      it.buy = q > 0;
-      it.sub = q > 0 ? joinDots([L.each != null ? (q > 1 ? q + ' for ' : '') + money(L.each * q) : '', also]) : 'you said it’s at home';
-      it.move = function () {
-        setQty(L, label, q > 0 ? 0 : null);
-        toast(q > 0 ? label + ' is off the shop' + (others.length ? ', for ' + others.join(' and ') + ' too.' : '.') : label + ' is back on the shop.');
-      };
+      var e = (sh.edits || {})[L.ref], said = e && e.qty === 0;
+      it.buy = inTrolley ? !said : q > 0;
+      it.sub = it.buy ? joinDots([inTrolley ? (st === 'later' ? 'on the next shop' : 'in the trolley') : L.each != null ? (q > 1 ? q + ' for ' : '') + money(L.each * q) : '', also])
+        : joinDots(['you said it’s at home', inTrolley ? 'take it out of the trolley in the Coles app' : '']);
+      it.move = function () { dontNeed(L, k, label, it.buy, others, inTrolley); };
       return it;
     }
     var home = k ? (sh.home || []).filter(function (x) { return x.key === k && x.said !== 'gone'; })[0] : null;
@@ -1366,6 +1368,16 @@ function needItems(r, use) {
     it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn()); };
     return it;
   });
+}
+// Don't need: off the shop, and counted at home in the leftovers (setHome "at home": the Mac adds a pack of it to
+// leftovers.csv, so later weeks know it's there). Need it undoes both. The Mac never takes things out of the trolley.
+function dontNeed(L, k, label, off, others, inTrolley) {
+  setQty(L, label, off ? 0 : null);
+  var real = !off && S.shopping.used.some(function (x) { return x.key === k; });   // a leftover the Mac counted already stays
+  if (k && !real) call('setHome', k, off ? 'have' : 'gone').catch(function (e) { toast(e.message || 'That didn’t save. Try again.'); });
+  toast(off ? label + ' is off the shop and counted at home' + (others.length ? ' (it was for ' + others.join(' and ') + ' too)' : '')
+      + (inTrolley ? '. It’s in the trolley: take it out in the Coles app.' : '.')
+    : label + ' is back on the shop.');
 }
 function fillNeed(nb, r, c) {
   nb.textContent = '';
@@ -1392,13 +1404,13 @@ function fillNeed(nb, r, c) {
       h('div', { class: 'w' }, h('span', null, it.u.what), it.sub ? h('small', null, it.sub) : null),
       h('span', { class: 'amt' }, it.u.amount),
       it.move ? h('button', { class: 'chip', type: 'button', disabled: busy ? 'disabled' : null, onclick: it.move,
-        'aria-label': (it.buy ? 'Have it already: take ' : 'Need it: add ') + it.u.what + (it.buy ? ' off the shop' : ' to the shop') }, busy ? '…' : it.buy ? 'Have it' : 'Need it') : h('span'));
+        'aria-label': (it.buy ? 'Don’t need ' + it.u.what + ': take it off the shop' : 'Need ' + it.u.what + ': add it to the shop') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
   }
   add(nb, h('h3', null, 'To buy' + (buy.length ? ' (' + buy.length + ')' : '')));
   add(nb, buy.length ? h('ul', { class: 'rv-move' }, buy.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing to buy: it’s all at home.'));
   add(nb, h('h3', null, 'At home' + (home.length ? ' (' + home.length + ')' : '')));
   add(nb, home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing: the shop buys it all.'));
-  add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, live ? 'Wrong? Tap Have it or Need it. The Shopping tab changes too.'
+  add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, live ? 'Wrong? Tap Don’t need or Need it. The Shopping tab and what’s at home change too.'
     : 'What it would add to next week’s shop. Put it on a night to change what’s bought.'));
 }
 function refreshNeed() {

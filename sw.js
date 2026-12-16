@@ -1,6 +1,6 @@
 // Dinners home-screen app: keeps the screen itself on the phone so it opens instantly and without signal.
 // The week's state is not cached here: the page keeps the last one it saw (localStorage) and asks the script for news.
-var CACHE = 'dinners-44883d2d88';
+var CACHE = 'dinners-b0c4f14e83';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
