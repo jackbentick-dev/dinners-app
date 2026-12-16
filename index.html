@@ -293,6 +293,11 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
 .rc .rm .was { margin-left: 5px; }
 .rc .flag { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); font-size: 12px; font-weight: 600; line-height: 22px;
   padding: 0 9px; border-radius: 999px; background: var(--accent); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows.home .t { flex: 1; }
+.home-say { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.home-say .chip { font-size: 13px; padding: 0 11px; height: 32px; }
+.home-say .chip[aria-pressed="true"] { background: var(--text); color: #fff; }
+.rows.home li.gone b { text-decoration: line-through; color: var(--muted); }
 .cost-two { display: flex; gap: 28px; margin: 0 0 6px; }
 .cost-two div { display: flex; flex-direction: column; }
 .cost-two b { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
@@ -368,6 +373,8 @@ var API = window.DINNERS_API || null;   // the home-screen app: {s: script id, k
 var offline = false;
 var S = null;                       // the state from the server
 var sheetFor = null, sortBy = 'fit', query = '';
+// a swap offered in a notification (dealalert.py): #swap=<date>.<recipe id>, asked about once the week has loaded
+var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#swap=(\d{4}-\d\d-\d\d)\.([a-z0-9_]+)$/.exec(location.hash));
 var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#brands' ? 'brands' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
@@ -461,6 +468,7 @@ function render() {
   var g = greeting();
   add(app, h('div', { class: 'head' }, h('h1', null, g[0]), h('p', { class: 'sub' }, g[1])));
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the week as of ' + offline + '; changes need signal.'));
+  if (offer) { var op = offerPanel(); if (op) add(app, op); }    // what the notification opened: first
   var hr = +S.now.slice(11, 13), cooking = S.tonight && S.tonight.kind === 'recipe' && hr >= 14 && hr < 21;
   if (S.arrival && S.arrival.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'arH' },
     h('div', { class: 'ph' }, h('h2', { id: 'arH' }, 'When today’s shop arrives')),
@@ -479,6 +487,29 @@ function render() {
   add(app, minePanel());
   add(app, h('p', { class: 'foot' }, 'Ticks and swaps show here straight away. Everything else reaches the planner at its next check: 6pm on weekdays, and 10am, 2pm and 6pm Friday to Sunday.'));
 }
+
+// The swap a notification offered: the night, the dinner it replaces, both costs, and Swap or Not now. Gone once the
+// night isn't open to change (the shop is in, or it's past).
+function offerPanel() {
+  var n = (S.week.nights || []).filter(function (x) { return x.date === offer.date && !x.locked; })[0];
+  var r = S.recipes.filter(function (x) { return x.id === offer.id; })[0];
+  if (!n || !r) return null;                                   // not this week (yet: the app may be showing its saved copy)
+  if (n.recipe && n.recipe.id === r.id) { offer = null; clearOffer(); return null; }
+  var was = n.recipe && n.recipe.value ? n.recipe.value.week : null, now = r.value ? r.value.week : null;
+  var flag = valueFlag(r);
+  return h('section', { class: 'panel offer', 'aria-labelledby': 'ofH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'ofH' }, 'Swap ' + n.night + '?')),
+    h('p', null, (flag ? flag + ' this week. ' : '') + cap(r.title) + (n.dinner ? ' instead of ' + n.dinner.charAt(0).toLowerCase() + n.dinner.slice(1) : '') + '.'),
+    now != null && was != null ? h('p', { class: 'fine' }, money(now) + ' a serve instead of ' + money(was) + '.') : null,
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', type: 'button', onclick: function () {
+        var t = r.title; offer = null; clearOffer();
+        act(call('setDinner', n.date, t), n.night + ' is now ' + t + '.');
+      } }, 'Swap ' + n.night),
+      h('button', { class: 'btn secondary', type: 'button', onclick: function () { offer = null; clearOffer(); render(); } }, 'Not now'),
+      h('button', { class: 'link', type: 'button', onclick: function () { openRecipe(r, r.title); } }, 'See the recipe')));
+}
+function clearOffer() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* preview */ } }
 
 // Approving is also the ask to fill the main order's trolley: the Mac adds it once the week is ready, and stops there.
 function approveAndFill() {
@@ -522,7 +553,15 @@ function estimate() {
   if (!e || e.total == null) return null;
   if (e.stale) return h('p', { class: 'estimate' }, 'The cost updates once the planner has the new dinners, at its next check.');
   function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
-  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.');
+  var c = S.orders.check;
+  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.',
+    c ? ' ' + checkLine(c) : '');
+}
+// how close the estimates have been: "Last week's estimate was within 2% of what Coles charged."
+function checkLine(c) {
+  var close = c.all.filter(function (s) { return /^within/.test(s); }).length;
+  if (c.weeks > 1 && close === c.weeks) return 'The last ' + c.weeks + ' estimates were all within 3% of what Coles charged.';
+  return (c.weeks > 1 ? 'Last week’s' : 'The last') + ' estimate was ' + c.state.replace(/^(\d+%) (over|under)$/, '$1 $2 what Coles charged').replace(/^within (.*)$/, 'within $1 of what Coles charged') + '.';
 }
 
 // Each order of the week as Coles has it: filled, ordered, delivered (Orders tab, written by the Mac's order read).
@@ -531,6 +570,7 @@ function ordersPanel() {
   var word = { delivered: 'Delivered', ordered: 'Ordered', 'in the trolley': 'In the trolley', 'part filled': 'Part filled', cancelled: 'Cancelled' };
   return h('section', { class: 'panel orders', 'aria-labelledby': 'orH' },
     h('div', { class: 'ph' }, h('h2', { id: 'orH' }, 'This week’s orders')),
+    S.orders.check && S.orders.check.week === (S.week && S.week.start) ? h('p', { class: 'fine' }, S.orders.check.detail) : null,
     h('ul', { class: 'rows' }, S.orders.list.map(function (o) {
       return h('li', null,
         h('div', { class: 't' }, h('b', null, o.label), h('span', null, joinDots([o.detail, o.total != null ? money(o.total) : '']))),
@@ -860,6 +900,7 @@ function nextStep() {                                  // one line for the top o
   return s ? s.title + ' (' + p.label.toLowerCase() + ').' : p.label + ' comes next.';
 }
 
+var homeOpen = false;
 function renderShopping(app) {
   var sh = S.shopping, w = S.week;
   var said = !sh || !w.start ? 'Next week isn’t planned yet. The planner proposes it on Friday morning.' : 'Next: ' + nextStep();
@@ -926,9 +967,17 @@ function renderShopping(app) {
       : sh.paid == null ? h('p', { class: 'fine' }, 'Coles shelf prices, whole packs, before delivery. The dinners’ figure takes off your 5% discount. Change anything below; the planner takes it into the trolley.') : null));
 
   // the dinners' shopping
+  // a special worth knowing: how much off, whether it's the lowest the Mac has seen, and a nudge to buy ahead if it keeps
+  function dealNote(d) {
+    if (!d) return '';
+    var t = d.pct >= 45 ? 'Half price' : d.pct + '% off';
+    if (d.low) t += ', the lowest since ' + day(d.since);
+    if (d.stock && d.pct >= 40) t += '. It freezes: worth one more?';
+    return t;
+  }
   var dinRows = lines.map(function (l) {
     var prod = l.name ? cap(l.name) + (l.size && l.name.indexOf(l.size) < 0 && !/^approx/.test(l.size) ? ', ' + l.size : '') : l.guessed ? 'The Mac picks the product' : l.size;
-    return itemRow(l, nameOf(l.key), joinDots([prod, 'for ' + l.for.join(', ')]));
+    return itemRow(l, nameOf(l.key), joinDots([prod, 'for ' + l.for.join(', '), dealNote(l.deal)]));
   });
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'sdH' },
     h('div', { class: 'ph' }, h('h2', { id: 'sdH' }, 'For the dinners'), h('span', { class: 'meta' }, buying(lines) + (buying(lines) === 1 ? ' product' : ' products'))),
@@ -975,12 +1024,29 @@ function renderShopping(app) {
     return u.unit === 'each' ? 'some' : u.amount >= 1000 ? (u.amount / 1000).toFixed(1).replace('.0', '') + (u.unit === 'g' ? 'kg' : 'L') : Math.round(u.amount) + u.unit;
   }
   var onOrder = regs.concat(other).map(function (r) { return r.name.toLowerCase(); });
-  var used = sh.used.map(function (u) { return homeRow(nameOf(u.key), joinDots(['Uses ' + amount(u) + ' left from an earlier shop', 'for ' + u.for.join(', ')]), u.id); });
+  // everything the planner counts as at home, soonest to go off first, each with the household's word on it
+  var forOf = {};
+  sh.used.forEach(function (u) { forOf[u.key] = u.for; });
+  function day(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); }
+  var homeAll = sh.home || [];
+  var homeTop = homeAll.filter(function (x) { return x.soon || forOf[x.key] || x.said; });
+  var homeRest = homeAll.filter(function (x) { return homeTop.indexOf(x) < 0; });
+  var used = (homeOpen ? homeAll : homeTop).map(function (x) {
+    var sub = joinDots([amount(x), x.soon ? 'use by ' + day(x.useBy) : '', forOf[x.key] ? 'for ' + forOf[x.key].join(', ') : '']);
+    var chips = h('div', { class: 'home-say', role: 'group', 'aria-label': nameOf(x.key) + ': still here?' },
+      [['here', 'Still here'], ['half', 'Half left'], ['gone', 'Gone']].map(function (c) {
+        return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(x.said === c[0]),
+          onclick: x.said === c[0] ? null : function () { act(call('setHome', x.key, c[0]), nameOf(x.key) + ': ' + c[1].toLowerCase() + '. Costs updated.'); } }, c[1]);
+      }));
+    return h('li', { class: x.said === 'gone' ? 'gone' : '' }, productPhoto(x.id), h('div', { class: 't' }, h('b', null, nameOf(x.key)), h('span', null, sub), chips));
+  });
   var staples = sh.staples.filter(function (x) { return onOrder.indexOf(nameOf(x.key).toLowerCase()) < 0; })
     .map(function (x) { return homeRow(nameOf(x.key), 'for ' + x.for.join(', '), x.id); });
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'shoH' },
     h('div', { class: 'ph' }, h('h2', { id: 'shoH' }, 'Already at home'), h('span', { class: 'meta' }, 'Out of something? Tap Add')),
-    used.length ? [h('p', { class: 'group' }, 'Left from earlier shops'), h('ul', { class: 'rows' }, used)] : null,
+    used.length || homeRest.length ? [h('p', { class: 'group' }, 'Left from earlier shops: is it still there?'), h('ul', { class: 'rows home' }, used),
+      homeRest.length ? h('button', { class: 'link', type: 'button', onclick: function () { homeOpen = !homeOpen; render(); } },
+        homeOpen ? 'Show less' : 'Also in the cupboard and freezer: ' + homeRest.length + ' more') : null] : null,
     staples.length ? [h('p', { class: 'group' }, 'Pantry staples'), h('ul', { class: 'rows' }, staples)] : null,
     !used.length && !staples.length ? h('p', { class: 'empty' }, 'The dinners don’t count on anything at home.') : null));
   if (S.brands && S.brands.reviewed) add(app, brandsPanel());
@@ -1310,8 +1376,15 @@ function openRecipe(r, title) {
 function costPanel(r) {
   var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); }, list = function (ks) { return ks.map(nm).join(', '); };
   var why = [];
-  v.deals.forEach(function (d) { why.push(['On special', cap(nm(d.key)) + ' ' + money(d.each) + ', usually ' + money(d.usual) + ' (' + d.pct + '% off)']); });
-  if (v.uses.length) why.push(['Uses up from home', cap(list(v.uses))]);
+  v.deals.forEach(function (d) {
+    var since = d.since ? new Date(d.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
+    why.push(['On special', cap(nm(d.key)) + ' ' + money(d.each) + ', usually ' + money(d.usual) + ' (' + d.pct + '% off'
+      + (d.low ? '; the lowest since ' + since : '') + ')']);
+  });
+  var fresh = v.fresh || [], kept = v.uses.filter(function (k) { return fresh.indexOf(k) < 0; });
+  if (fresh.length) why.push(['Uses up before it goes off', cap(list(fresh))]);
+  if (kept.length) why.push(['From the cupboard', cap(list(kept))]);
+  if (v.leaves && v.leaves.length) why.push(['Leaves for another week', v.leaves.map(function (l) { return cap(nm(l.key)) + ' ' + l.amount + l.unit; }).join(', ')]);
   if (v.shared.length) why.push(['Another dinner already buys', cap(list(v.shared))]);
   v.fb.forEach(function (f) { why.push(['Flybuys', money(f.dollars) + ' back on ' + nm(f.key) + ': ' + f.offer]); });
   return h('section', { class: 'rv-cost', 'aria-label': 'What it costs' },
@@ -1321,7 +1394,8 @@ function costPanel(r) {
       h('div', { class: 'scratch' }, h('b', null, money(v.scratch)), h('span', null, 'a serve from scratch'))),
     why.length ? h('ul', { class: 'rv-need' }, why.map(function (w) { return h('li', null, h('span', null, w[0]), h('span', null, w[1])); })) : null,
     h('p', { class: 'rv-note' }, 'From scratch: everything bought new at usual prices, in whole packs. This week: what it adds to the shop, '
-      + 'after what’s at home, what the other dinners buy, specials and Flybuys. Both after the Coles discount; pantry staples aren’t counted.'
+      + 'after what the other dinners buy, specials and Flybuys. Food from home that’s about to go off is free; from the cupboard it counts at what it cost. '
+      + 'What’s left of a pack that keeps counts off. Both after the Coles discount; pantry staples aren’t counted.'
       + (v.rough ? ' Some prices are estimates.' : '')));
 }
 function closeRecipe() {
