@@ -354,7 +354,15 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
 .rv-sum b { font-variant-numeric: tabular-nums; }
 .rv-move .chip { height: 32px; font-size: 13px; padding: 0 12px; min-width: 72px; }
 .rv-move .chip:active { transform: scale(.96); }
-.rv-empty { color: var(--muted); font-size: 15px; margin: 6px 0 0; }
+.rv-empty { color: var(--muted); font-size: 15px; margin: 6px 0 10px; }
+.rv-list { border-radius: var(--radius-row); padding: 4px 14px 6px; margin: 0 0 12px; }
+.rv-list.buy { background: var(--surface); }
+.rv-list.home { background: var(--positive-bg); }
+.rv-list.home .rv-move li { border-top-color: rgba(4, 37, 14, .08); }
+.rv-list .rv-move li:first-child { border-top: 0; }
+.rv-body .rv-list h3 { display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 600; color: var(--text); margin: 10px 0 2px; }
+.rv-list h3 .n { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; display: grid; place-items: center; font-size: 14px; background: var(--ground); color: var(--text); }
+.rv-list.home .chip { background: var(--ground); }
 .rv-body .btn { width: 100%; }
 .rv-body a.btn { display: flex; align-items: center; justify-content: center; min-height: 48px; text-decoration: none; margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -1426,25 +1434,21 @@ function fillNeed(nb, r, c) {
     shown += c;
     return c;
   };
-  // why an item adds nothing: a staple isn't costed per dinner; another dinner's pack already covers it
-  var why = function (it, pr) {
-    if (pr !== 0 || !it.key || !v || !(onShopWeek(r) || !cur)) return '';
-    if ((v.staples || []).indexOf(it.key) >= 0) return 'a staple: not costed per dinner';
-    if (it.buy && (v.shared || []).indexOf(it.key) >= 0) return 'another dinner’s pack covers it';
-    return '';
-  };
   function row(it) {
-    var busy = needBusy[it.id], pr = priceOf(it), w = why(it, pr), sub = [it.sub, w].filter(Boolean).join(' · ');
+    var busy = needBusy[it.id], pr = priceOf(it);           // no notes under an item: name, amount, cost, one toggle (17 Dec 2026)
     return h('li', null,
-      h('div', { class: 'w' }, h('span', null, it.u.what), sub ? h('small', null, sub) : null),
+      h('div', { class: 'w' }, h('span', null, it.u.what)),
       h('span', { class: 'amt' }, h('span', null, it.u.amount), pr != null ? h('b', null, cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'chip', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
   }
-  add(nb, h('h3', null, 'To buy' + (buy.length ? ' (' + buy.length + ')' : '')));
-  add(nb, buy.length ? h('ul', { class: 'rv-move' }, buy.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing to buy: it’s all at home.'));
-  add(nb, h('h3', null, 'At home' + (home.length ? ' (' + home.length + ')' : '')));
-  add(nb, home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing: the shop buys it all.'));
+  // two blocks you can tell apart at a glance: what the shop buys, and what's already at home (17 Dec 2026)
+  add(nb, h('div', { class: 'rv-list buy' },
+    h('h3', null, h('span', null, 'To buy'), h('span', { class: 'n' }, String(buy.length))),
+    buy.length ? h('ul', { class: 'rv-move' }, buy.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing to buy: it’s all at home.')));
+  add(nb, h('div', { class: 'rv-list home' },
+    h('h3', null, h('span', null, 'At home'), h('span', { class: 'n' }, String(home.length))),
+    home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing at home yet.')));
   if (v && v.cost) {
     var total = weekCost(r), rest = Math.round((total - shown) * 100) / 100;
     if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum', style: 'border-top:0;padding-top:0' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
