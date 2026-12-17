@@ -533,20 +533,21 @@ function approveAndFill() {
 function approvePanel() {
   // one approval for the house (17 Dec 2026: no separate checks for each of you, no hold)
   var w = S.week, me = S.who;
-  var buttons = [];
-  if (!w.built) {
+  var buttons = [], empty = !w.built && !w.nights.some(function (n) { return n.recipe; });   // a reset week: nothing to approve yet
+  if (!w.built && !empty) {
     if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval'));
     else if (!w.ready) buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
   }
   var f = S.fill || {}, asked = f.order === 1 && f.pending;
-  var note = w.built ? 'This week’s shop is in the trolley. Need something sooner? Add it in the Coles app; anything added here goes on next week’s shop.'
+  var note = empty ? 'The planner picks this week’s dinners on Friday morning. To choose one yourself, tap Add on a night below.'
+    : w.built ? 'This week’s shop is in the trolley. Need something sooner? Add it in the Coles app; anything added here goes on next week’s shop.'
     : w.ready && asked ? 'Approved. The Mac at home is filling the trolley and booking a Monday morning Deliver More slot; checking out stays with you.'
     : w.ready ? 'Ready to fill the trolley.'
     : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
     : 'Approving fills the Coles trolley for a Monday morning delivery. Nothing’s ordered until you check out.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
-    h('p', { class: 'status' }, w.status + '.'),
+    h('p', { class: 'status' }, empty ? 'No dinners yet.' : w.status + '.'),
     estimate(),
     walkLine(),
     buttons.length ? h('div', { class: 'actions' }, buttons) : null,
