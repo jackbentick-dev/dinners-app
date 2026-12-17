@@ -324,11 +324,11 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
   padding: calc(env(safe-area-inset-top) + 4px) 8px 4px; background: var(--ground); }
 .rv-bar .link { font-size: 16px; text-decoration: none; }
 .rv-wrap { max-width: 640px; margin: 0 auto; padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
-.rv-hero { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface); }
-.rv-body { padding: 20px var(--pad) 0; }
-.rv-body h1 { font-size: 34px; margin: 0 0 8px; }
+.rv-hero { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--surface); }
+.rv-body { padding: 16px var(--pad) 0; }
+.rv-body h1 { font-size: 28px; line-height: 1.15; margin: 0 0 4px; }
 .rv-meta { color: var(--muted); font-size: 15px; margin: 0 0 4px; }
-.rv-body h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 32px 0 10px; }
+.rv-body h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 22px 0 8px; }
 .rv-body h3 { font-size: 14px; font-weight: 500; color: var(--muted); margin: 16px 0 2px; }
 .rv-first { margin: 0; padding-left: 20px; font-size: 16px; }
 .rv-first li { margin: 0 0 8px; }
@@ -336,16 +336,16 @@ details.more summary { cursor: pointer; color: var(--accent); font-weight: 500; 
 .rv-need li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--rule); }
 .rv-need li span:last-child { color: var(--muted); text-align: right; white-space: nowrap; }
 .rv-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
-.rv-steps li { counter-increment: s; position: relative; padding: 14px 4px 14px 52px; font-size: 17px; line-height: 1.5; cursor: pointer;
+.rv-steps li { counter-increment: s; position: relative; padding: 9px 4px 9px 46px; font-size: 16px; line-height: 1.45; cursor: pointer;
   border-radius: var(--radius-row); transition: color .15s ease; -webkit-tap-highlight-color: transparent; }
-.rv-steps li::before { content: counter(s); position: absolute; left: 0; top: 12px; width: 36px; height: 36px; border-radius: 50%;
+.rv-steps li::before { content: counter(s); position: absolute; left: 0; top: 7px; width: 32px; height: 32px; border-radius: 50%;
   background: var(--surface); color: var(--text); font-weight: 600; font-size: 16px; display: grid; place-items: center; }
 .rv-steps li.done { color: var(--muted); }
 .rv-steps li.done::before { content: '✓'; background: var(--positive-bg); color: var(--positive-ink); }
 .rv-kids { background: var(--surface); border-radius: var(--radius-row); padding: 14px 16px; font-size: 16px; margin: 0; }
 .rv-note { color: var(--muted); font-size: 14px; margin: 28px 0 10px; }
 .rv-move { list-style: none; margin: 0; padding: 0; font-size: 16px; }
-.rv-move li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.rv-move li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 .rv-move .w { display: grid; gap: 1px; min-width: 0; }
 .rv-move .w small { color: var(--muted); font-size: 13px; }
 .rv-move .amt { color: var(--muted); white-space: nowrap; text-align: right; display: grid; gap: 1px; }
@@ -688,13 +688,10 @@ function tonightPanel(cooking) {
     add(box, dish(r, t.dinner));
     add(box, h('p', { class: 'big' }, t.dinner));
     var card = h('div', { class: 'card' });
-    if (c && c.cook) add(card, h('p', null, c.cook));
-    if (c && c.first.length) add(card, h('ul', null, c.first.map(function (x) { return h('li', null, x); })));
     if (c && c.use.length) add(card, h('table', null, h('tbody', null, c.use.map(function (u) {
       return h('tr', null, h('td', null, u.what), h('td', null, u.amount));
     }))));
     add(box, card);
-    if (c && c.kids) add(box, h('p', { class: 'kids' }, c.kids));
     add(box, h('button', { class: 'btn primary link-btn', type: 'button', onclick: function () { openRecipe(r, t.dinner); } }, 'Start cooking'));
   }
   if (S.ahead && S.ahead.length) add(box, h('div', { class: cooking ? 'ahead' : '' },
@@ -1454,7 +1451,6 @@ function fillNeed(nb, r, c) {
     if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum', style: 'border-top:0;padding-top:0' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
     add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, money(total))));
   }
-  if (cur) add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, 'Out of something? Tap Need it and it goes on the next order.'));
 }
 function refreshNeed() {
   var nb = document.getElementById('rvNeed');
@@ -1491,12 +1487,7 @@ function openRecipe(r, title, o) {
   var b = h('div', { class: 'rv-body' });
   add(b, h('h1', { id: 'rvTitle' }, title));
   add(b, h('p', { class: 'rv-meta' }, joinDots([mins(r.minutes), r.source])));
-  if (c.cook) add(b, h('p', { class: 'rv-meta' }, c.cook));
   if (r.value) add(b, costPanel(r));
-  if (c.first.length) {
-    add(b, h('h2', null, 'Before you start'));
-    add(b, h('ul', { class: 'rv-first' }, c.first.map(function (x) { return h('li', null, x); })));
-  }
   rvNow = { id: r.id, r: r, c: c };
   var nb = h('div', { id: 'rvNeed' });
   add(b, nb);
@@ -1520,18 +1511,14 @@ function openRecipe(r, title, o) {
         onclick: function () { done[i] = !done[i]; this.classList.toggle('done', done[i]); this.setAttribute('aria-pressed', String(done[i])); },
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } } }, s);
     })));
-    add(b, h('p', { class: 'rv-note' }, c.method.by === 'you' ? 'Your method, from the Methods tab in the Sheet.'
-      : 'Steps written by the planner for the amounts above. The original may differ' + (r.book ? ': it’s in ' + r.book + '.' : r.source ? ': it’s on ' + r.source + '.' : '.')));
   } else {
-    add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, (r.book ? 'It’s in ' + r.book + '. ' : '') + 'No steps here yet. Paste the method into the Methods tab in the Sheet and it shows here, step by step.'));
+    if (r.book) add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, 'It’s in ' + r.book + '.'));
     if (r.link) add(b, h('a', { class: 'btn secondary', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it on ' + (r.source || 'the recipe site')));
   }
-  if (c.kids) { add(b, h('h2', null, 'For the kids')); add(b, h('p', { class: 'rv-kids' }, c.kids)); }
   var nights = S.week && S.week.start ? S.week.nights.filter(function (n) { return !n.locked; }) : [];
   var onWeek = nights.filter(function (n) { return n.recipe && n.recipe.id === r.id; });
   if (nights.length) {
     add(b, h('h2', null, onWeek.length ? 'On ' + onWeek.map(function (n) { return n.night; }).join(' and ') : 'Cook it next week'));
-    add(b, h('p', { class: 'rv-note', style: 'margin:0 0 10px' }, onWeek.length ? 'Or move it to another night:' : 'Put it on a night. It swaps out what’s there.'));
     add(b, h('div', { class: 'rv-nights' }, nights.map(function (n) {
       var here = n.recipe && n.recipe.id === r.id;
       return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(here), title: n.dinner || 'Not planned',
@@ -1568,17 +1555,11 @@ function weekCost(r) {                               // the total, moved by the 
 }
 function cents(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2); }
 function costPanel(r) {
-  var v = r.value, nm = function (k) { return k.replace(/_/g, ' '); };
-  var week = v.cost ? weekCost(r) : v.week;
-  var notes = v.deals.map(function (d) {
-    var since = d.low && d.since ? new Date(d.since + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '';
-    return cap(nm(d.key)) + ' is ' + (d.pct >= 45 ? 'half price' : d.pct + '% off') + (since ? ', the lowest since ' + since : '') + '.';
-  }).concat(v.fb.map(function (f) { return money(f.dollars) + ' back in Flybuys on ' + nm(f.key) + '.'; }));
+  var v = r.value, week = v.cost ? weekCost(r) : v.week;
   return h('section', { class: 'rv-cost', id: 'rvCost', 'aria-label': 'What it costs', 'aria-live': 'polite' },
     h('div', { class: 'cost-two' },
       h('div', null, h('b', null, money(week)), h('span', null, 'this week')),
-      h('div', { class: 'scratch' }, h('b', null, money(v.scratch)), h('span', null, 'from scratch'))),
-    notes.length ? h('p', { class: 'rv-note', style: 'margin:8px 0 0' }, notes.join(' ')) : null);
+      h('div', { class: 'scratch' }, h('b', null, money(v.scratch)), h('span', null, 'from scratch'))));
 }
 function closeRecipe() {
   rvNow = null;
