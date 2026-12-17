@@ -460,7 +460,7 @@ function greeting() {
   var hello = (hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening') + ', ' + S.name + '.';
   var w = S.week, t = S.tonight, fact;
   if (t && t.kind === 'recipe') fact = 'Tonight it’s ' + t.dinner.charAt(0).toLowerCase() + t.dinner.slice(1) + (t.recipe.minutes ? ', ' + t.recipe.minutes + ' minutes.' : '.');
-  else if (!w.start) fact = 'Next week isn’t planned yet. The planner proposes it on Friday morning.';
+  else if (!w.start || (!w.built && !w.nights.some(function (n) { return n.recipe; }))) fact = 'Next week isn’t planned yet. The planner proposes it on Friday morning.';
   else if (w.built) fact = 'Next week’s trolley is built.';
   else if (!w.ticks[S.who] && !w.holds[S.who]) fact = w.title + ' is ready for your look.';
   else fact = w.title + '.';
