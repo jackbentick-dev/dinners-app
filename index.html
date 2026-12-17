@@ -489,7 +489,7 @@ function render() {
   if (S.arrival && S.arrival.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'arH' },
     h('div', { class: 'ph' }, h('h2', { id: 'arH' }, 'When today’s shop arrives')),
     h('ul', { class: 'arrive' }, S.arrival.map(function (x) { return h('li', null, x); })),
-    h('p', { class: 'fine' }, 'It all comes on Monday, so meat and fish for later in the week keeps best in the freezer. The night before, this app reminds you to move it to the fridge.')));
+    h('p', { class: 'fine' }, 'Meat and fish for later in the week goes in the freezer; the app reminds you the night before.')));
   if (cooking || (S.ahead && S.ahead.length && hr >= 14)) add(app, tonightPanel(cooking));
   if (S.fill && S.fill.can) add(app, fillPanel());
   if (S.orders && S.orders.list.length) add(app, ordersPanel());
@@ -499,9 +499,6 @@ function render() {
   }
   add(app, rulesPanel());
   add(app, ratePanel());
-  if (S.later.length) add(app, laterPanel());
-  add(app, minePanel());
-  add(app, h('p', { class: 'foot' }, 'Ticks and swaps show here straight away. Everything else reaches the planner at its next check: Thursday 6pm, and 10am, 2pm and 6pm Friday to Sunday.'));
 }
 
 // The swap a notification offered: the night, the dinner it replaces, both costs, and Swap or Not now. Gone once the
@@ -534,32 +531,24 @@ function approveAndFill() {
     : 'Approved. The Mac fills the trolley next time it’s awake; nothing’s ordered until you check out.');
 }
 function approvePanel() {
-  var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
-  function lane(p) {
-    var state = w.ticks[p] ? 'Approved' : w.holds[p] ? 'Asked to hold' : w.ready || w.built ? 'Not needed' : 'Not yet';
-    return h('div', { class: 'lane' }, h('span', { class: 'ava ' + p, 'aria-hidden': 'true' }, S.names[p][0]),
-      h('div', null, h('b', null, S.names[p]), h('span', { class: 'st' }, state)));
-  }
+  // one approval for the house (17 Dec 2026: no separate checks for each of you, no hold)
+  var w = S.week, me = S.who;
   var buttons = [];
   if (!w.built) {
-    if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back my approval'));
-    else {
-      if (!w.ready) buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
-      if (!w.holds[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('hold'), 'On hold until you approve.'); } }, 'Hold off'));
-    }
+    if (w.ticks[me]) buttons.push(h('button', { class: 'btn secondary', onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval'));
+    else if (!w.ready) buttons.push(h('button', { class: 'btn primary', onclick: approveAndFill }, 'Approve and fill the trolley'));
   }
   var f = S.fill || {}, asked = f.order === 1 && f.pending;
   var note = w.built ? 'This week’s shop is in the trolley. Need something sooner? Add it in the Coles app; anything added here goes on next week’s shop.'
     : w.ready && asked ? 'Approved. The Mac at home is filling the trolley and booking a Monday morning Deliver More slot; checking out stays with you.'
     : w.ready ? 'Ready to fill the trolley.'
     : asked ? 'Your approval is in. The trolley fills as soon as the week is ready.'
-    : 'One approval from either of you fills the trolley: the Mac adds the dinners and regulars at a person’s pace and books a Monday morning Deliver More slot. Nothing’s ordered until you check out. Approve by Sunday afternoon for a Monday delivery.';
+    : 'Approving fills the Coles trolley for a Monday morning delivery. Nothing’s ordered until you check out.';
   return h('section', { class: 'panel approve', 'aria-labelledby': 'apH' },
     h('div', { class: 'ph' }, h('h2', { id: 'apH' }, w.title), h('span', { class: 'meta' }, 'Trolley ' + w.trolley.charAt(0).toLowerCase() + w.trolley.slice(1))),
     h('p', { class: 'status' }, w.status + '.'),
     estimate(),
     walkLine(),
-    h('div', { class: 'lanes' }, lane('p1'), lane('p2')),
     buttons.length ? h('div', { class: 'actions' }, buttons) : null,
     h('p', { class: 'fine' }, note));
 }
@@ -608,15 +597,7 @@ function estimate() {
   if (!e || e.total == null) return null;
   if (e.stale) return h('p', { class: 'estimate' }, 'The cost updates once the planner has the new dinners, at its next check.');
   function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
-  var c = S.orders.check;
-  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.',
-    c ? ' ' + checkLine(c) : '');
-}
-// how close the estimates have been: "Last week's estimate was within 2% of what Coles charged."
-function checkLine(c) {
-  var close = c.all.filter(function (s) { return /^within/.test(s); }).length;
-  if (c.weeks > 1 && close === c.weeks) return 'The last ' + c.weeks + ' estimates were all within 3% of what Coles charged.';
-  return (c.weeks > 1 ? 'Last week’s' : 'The last') + ' estimate was ' + c.state.replace(/^(\d+%) (over|under)$/, '$1 $2 what Coles charged').replace(/^within (.*)$/, 'within $1 of what Coles charged') + '.';
+  return h('p', { class: 'estimate' }, h('b', null, 'About ' + whole(e.total)), ' for ' + e.dinners + '.');
 }
 
 // Each order of the week as Coles has it: filled, ordered, delivered (Orders tab, written by the Mac's order read).
@@ -642,8 +623,6 @@ function nightRow(n, opts) {
   var nc = opts.warn && r && !n.locked ? needCount(r) : null, open = nc ? { at: 'need' } : null;
   var line3 = nc ? h('div', { class: 'line2 need' }, h('b', null, nc.buy + ' to buy'), ' · ' + nc.home + ' at home', checkedSet()[r.id] ? ' · checked' : '') : null;
   var pills = [];
-  if (r && r.weekend) pills.push(h('span', { class: 'pill' }, 'Weekend cook'));
-  if (r && r.lunch && !opts.compact) pills.push(h('span', { class: 'pill' }, 'Makes ' + S.names.p2 + '’s lunch'));
   if (opts.warn && n.notes && /third|fourth|fifth|also cooked/.test(n.notes)) pills.push(h('span', { class: 'pill warn' }, n.notes.split('; ').slice(-1)[0]));
   var action = n.locked ? null : h('button', { class: 'link', onclick: function () { openSheet(n); },
     'aria-label': (n.kind === 'empty' ? 'Add a dinner for ' : 'Swap ') + n.label }, n.kind === 'empty' || n.kind === 'none' ? 'Add' : 'Swap');
@@ -794,25 +773,6 @@ function ratePanel() {
     rows.length ? h('ul', { class: 'rows' }, rows) : h('p', { class: 'empty' }, 'Nothing to rate yet.'));
 }
 
-var showLater = false;
-function laterPanel() {
-  var weeks = [];
-  S.later.forEach(function (n) {
-    if (n.night === 'Monday' || !weeks.length) weeks.push({ label: n.label, nights: [] });
-    weeks[weeks.length - 1].nights.push(n);
-  });
-  var picked = S.later.filter(function (n) { return n.kind === 'recipe' || n.kind === 'none'; }).length;
-  var meta = picked ? picked + (picked === 1 ? ' night' : ' nights') + ' set ahead' : 'The planner fills them on Fridays';
-  var body = showLater ? weeks.map(function (w) {
-    return h('div', null, h('p', { class: 'fine', style: 'margin:4px 0 8px' }, 'Week of ' + w.label),
-      h('ul', { class: 'nights', style: 'margin-bottom:12px' }, w.nights.map(function (n) { return nightRow(n, { compact: true }); })));
-  }) : null;
-  return h('section', { class: 'panel later', 'aria-labelledby': 'laH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'laH' }, 'The two weeks after'), h('span', { class: 'meta' }, meta)),
-    body,
-    h('button', { class: 'btn secondary', 'aria-expanded': String(showLater), onclick: function () { showLater = !showLater; render(); } },
-      showLater ? 'Hide' : 'Pick a night ahead'));
-}
 
 // where something added now ends up: one shop a week, so once it's built that's next week's (or the Coles app now)
 function goesOn() { return S.week.built ? ' goes on next week’s shop. Need it sooner? Use the Coles app.' : ' goes on the next order.'; }
@@ -824,14 +784,6 @@ function statusPill(s) {
   return h('span', { class: 'pill' }, 'Kept');
 }
 
-function minePanel() {
-  return h('section', { class: 'panel mine', 'aria-labelledby': 'miH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'miH' }, 'Your requests')),
-    S.mine.length ? h('ul', { class: 'rows' }, S.mine.map(function (m) {
-      return h('li', null, h('div', { class: 't' }, h('b', null, m.what), h('span', null, joinDots([m.kind, m.when.slice(5).replace('-', '/')]))),
-        statusPill(m.status));
-    })) : h('p', { class: 'empty' }, 'Nothing sent yet.'));
-}
 
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
 var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
@@ -1021,8 +973,7 @@ function renderShopping(app) {
     h('p', { class: 'fine', style: 'margin:0' }, joinDots([
       lines.length ? 'Dinners about ' + whole(dinnersCost) : '', regs.length ? 'regulars about ' + whole(regsCost) : '',
       other.length ? 'other items about ' + whole(otherCost) : '', sh.paid != null && sh.paidOrders > 1 ? sh.paidOrders + ' orders' : ''])),
-    w.built ? h('p', { class: 'fine' }, 'This week’s shop is in. Need something before next Monday? Get it in the Coles app; the agent reads that order. Anything added here goes on next week’s shop.')
-      : sh.paid == null ? h('p', { class: 'fine' }, 'Coles shelf prices, whole packs, before delivery. The dinners’ figure takes off your 5% discount. Change anything below; the planner takes it into the trolley.') : null));
+    w.built ? h('p', { class: 'fine' }, 'Need something before next Monday? Use the Coles app.') : null));
 
   // the dinners' shopping
   // a special worth knowing: how much off, whether it's the lowest the Mac has seen, and a nudge to buy ahead if it keeps
@@ -1245,8 +1196,6 @@ function valueFlag(r) {
   if (!v) return '';
   var d = v.deals.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
   if (d && d.pct >= 45) return 'Half price ' + d.key.replace(/_/g, ' ');
-  if (d && d.pct >= 25) return cap(d.key.replace(/_/g, ' ')) + ' ' + d.pct + '% off';
-  if (v.usesUp && v.usesUp.length) return 'Uses up ' + v.usesUp.slice(0, 2).map(function (k) { return k.replace(/_/g, ' '); }).join(' and ');
   return '';
 }
 function renderRecipes(app) {
@@ -1500,9 +1449,7 @@ function fillNeed(nb, r, c) {
     if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum', style: 'border-top:0;padding-top:0' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
     add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, money(total))));
   }
-  add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, cur ? 'From this week’s shop. Out of something? Tap Need it and it goes on the next order.'
-    : live ? 'Wrong? Tap Don’t need or Need it. The Shopping tab and what’s at home change too.'
-    : 'What it would need from next week’s shop. Don’t need and Need it change what’s at home.'));
+  if (cur) add(nb, h('p', { class: 'rv-note', style: 'margin-top:12px' }, 'Out of something? Tap Need it and it goes on the next order.'));
 }
 function refreshNeed() {
   var nb = document.getElementById('rvNeed');
