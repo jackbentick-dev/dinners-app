@@ -827,12 +827,11 @@ function renderShopping(app) {
     h('button', { class: 'btn secondary', type: 'button', onclick: function () { act(call('setItem', 'x:old-trolley', 'Old plan’s trolley', 0), 'Done.'); } }, 'I’ve sorted them')));
 
   // the dinners' shopping
-  // a special worth knowing: how much off, whether it's the lowest the Mac has seen, and a nudge to buy ahead if it keeps
+  // a special worth knowing: how much off, whether it's the lowest the Mac has seen
   function dealNote(d) {
     if (!d) return '';
     var t = d.pct >= 45 ? 'Half price' : d.pct + '% off';
     if (d.low) t += ', the lowest since ' + day(d.since);
-    if (d.stock && d.pct >= 40) t += '. It freezes: worth one more?';
     return t;
   }
   // a dinner's line: what it is and its price; whether it's needed is said in the dinner's own lists (17 Dec 2026)
@@ -1020,7 +1019,10 @@ document.getElementById('tabRecipes').addEventListener('click', function () { se
 // ---- the Recipes tab: every dinner, as a featured carousel and shelves to swipe; tap one to open it ----
 var rxQuery = '', rxShelf = null;
 function fit(r) { return (r.health || 0) + (r.price || 0) + (r.ease || 0); }
-function byFit(a, b) { return fit(b) - fit(a) || a.title.localeCompare(b.title); }
+// a dinner that leaves part of a pack of meat or fish, with the week as it is (19 Dec 2026: no overbuying, nothing to
+// freeze): it's last in every list and never a pick or good value. Another dinner that uses the rest of the pack clears it.
+function overbuys(r) { return r.value && r.value.spare >= 2 ? 1 : 0; }
+function byFit(a, b) { return overbuys(a) - overbuys(b) || fit(b) - fit(a) || a.title.localeCompare(b.title); }
 function recipeCard(r, onWeek, size) {
   function none() { return h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner')); }
   var img = r.photo ? photo(r.photo, { sizes: size || '(min-width: 600px) 210px, 45vw', fail: function (i) { i.replaceWith(none()); } }) : none();
@@ -1030,12 +1032,13 @@ function recipeCard(r, onWeek, size) {
     h('div', { class: 'rm' }, mins(r.minutes) ? mins(r.minutes) + ' · ' : '', costLine(r)));
 }
 // What a dinner adds to this week's shop, the whole dinner (Code.gs recipeValues_: after what's at home, what the other
-// dinners buy and specials). The one value signal (19 Dec 2026): that price, in green when it's under $15, which is about
-// a quarter of them. It replaced a crossed-out price for buying every jar and pack new, which made all of them look cheap.
+// dinners buy and specials). The one value signal (19 Dec 2026): that price, in green when it's under $15 and leaves no
+// meat or fish over. It replaced a crossed-out price for buying every jar and pack new, which made all of them look cheap.
 var GOOD = 15;
 function costOf(r) { return r.value ? r.value.week : null; }
-function price(v) { return h('span', { class: v < GOOD ? 'good' : null, 'aria-label': v < GOOD ? money(v) + ', good value' : null }, money(v)); }
-function costLine(r) { return r.value ? price(costOf(r)) : ''; }
+function good(r) { return r.value && r.value.week < GOOD && !overbuys(r); }
+function price(v, r) { var g = v < GOOD && !overbuys(r); return h('span', { class: g ? 'good' : null, 'aria-label': g ? money(v) + ', good value' : null }, money(v)); }
+function costLine(r) { return r.value ? price(costOf(r), r) : ''; }
 // one flag on the photo: a big special first ("Half price salmon"), else what it uses up from home
 function valueFlag(r) {
   var v = r.value;
@@ -1050,7 +1053,7 @@ function renderRecipes(app) {
   (S.week.nights || []).forEach(function (n) { if (n.recipe) { onWeek[n.recipe.id] = n.night.slice(0, 3); onWeekNight[n.recipe.id] = n.night; } });
   all = all.filter(function (r) { return !r.retired || onWeek[r.id]; });     // retired: gone from browsing unless it's on the week
   var SHELVES = [
-    ['cheap', 'Good value this week', function (r) { return !onWeek[r.id] && costOf(r) != null && costOf(r) < GOOD; }],
+    ['cheap', 'Good value this week', function (r) { return !onWeek[r.id] && good(r); }],
     ['week', 'On next week', function (r) { return onWeek[r.id]; }],
     ['quick', 'Quick: 20 minutes or less', function (r) { return r.minutes != null && r.minutes <= 20; }],
     ['chicken', 'Chicken', function (r) { return r.protein === 'chicken'; }],
@@ -1106,10 +1109,10 @@ function renderRecipes(app) {
   }
   // picks: the best fits not already on the week, one of each kind before seconds
   var seen = {}, picks = [];
-  all.filter(function (r) { return !onWeek[r.id] && r.photo; }).forEach(function (r) {
+  all.filter(function (r) { return !onWeek[r.id] && r.photo && !overbuys(r); }).forEach(function (r) {
     if (picks.length < 8 && !seen[r.protein]) { seen[r.protein] = 1; picks.push(r); }
   });
-  all.forEach(function (r) { if (picks.length < 8 && !onWeek[r.id] && r.photo && picks.indexOf(r) < 0) picks.push(r); });
+  all.forEach(function (r) { if (picks.length < 8 && !onWeek[r.id] && r.photo && !overbuys(r) && picks.indexOf(r) < 0) picks.push(r); });
   add(app, shelf('Picks for you', picks, null, true));
   SHELVES.forEach(function (s) {
     var list = all.filter(s[2]);
@@ -1402,7 +1405,7 @@ function weekCost(r) {                               // the total, moved by the 
 }
 function cents(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2); }
 function costPanel(r) {                              // the price under the title; it moves with the taps below
-  return h('span', { id: 'rvCost', 'aria-live': 'polite' }, price(r.value.cost ? weekCost(r) : r.value.week));
+  return h('span', { id: 'rvCost', 'aria-live': 'polite' }, price(r.value.cost ? weekCost(r) : r.value.week, r));
 }
 function closeRecipe() {
   rvNow = null;
@@ -1470,7 +1473,7 @@ function renderSheet() {
   var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return costOf(r) == null ? 999 : costOf(r); },
     healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return r.minutes || 0; },
     fit: function (r) { return -((r.health || 0) + (r.price || 0) + (r.ease || 0)); } }[sortBy];
-  list.sort(function (a, b) { return key(a) - key(b) || a.title.localeCompare(b.title); });
+  list.sort(function (a, b) { return overbuys(a) - overbuys(b) || key(a) - key(b) || a.title.localeCompare(b.title); });
   if (!list.length) add(body, h('p', { class: 'empty' }, 'No dinners match.'));
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick' + (r.photo ? ' has-thumb' : ''), onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
