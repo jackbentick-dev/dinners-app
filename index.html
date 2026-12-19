@@ -306,12 +306,19 @@ form.add .btn { min-height: 46px; }
 .rv-list h3 { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .rv-list h3 .n { font-size: 15px; font-weight: 500; color: var(--muted); }
 .rv-move, .rv-need { list-style: none; margin: 0; padding: 0; }
-.rv-move li { display: grid; grid-template-columns: minmax(0, 1fr) auto 98px; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.rv-move li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 98px; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--rule); }
 .rv-list.home .rv-move li { border-top-color: var(--home-rule); }
 .rv-move .w b { display: block; font-weight: 500; line-height: 1.3; }
 .rv-move .w span { display: block; color: var(--muted); font-size: 14px; }
 .rv-move .amt { font-size: 15px; font-weight: 500; text-align: right; white-space: nowrap; }
 .rv-move .mini { width: 98px; padding: 0; }
+@media (max-width: 359px) {                           /* the narrowest phones: the price sits above its button */
+  .rv-move li { grid-template-columns: 44px minmax(0, 1fr) 98px; row-gap: 4px; }
+  .rv-move .prod-img, .rv-move .w { grid-row: 1 / span 2; }
+  .rv-move .amt { grid-column: 3; grid-row: 1; }
+  .rv-move .mini { grid-column: 3; grid-row: 2; }
+  .rv-move .amt:empty + .mini { grid-row: 1 / span 2; }
+}
 .rv-empty { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
 .rv-need li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--rule); }
 .rv-need li span:last-child { color: var(--muted); text-align: right; }
@@ -665,7 +672,7 @@ function statusPill(s) {
 
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
 var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
-  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Fresh herbs', fresh_chilli: 'Fresh chilli', tomatoes: 'Tomatoes' };
+  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', fresh_chilli: 'Fresh chilli', tomatoes: 'Tomatoes' };
 function nameOf(key) { return NAMES_FOR[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' '); }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Not in this shop', ''],
@@ -1074,6 +1081,20 @@ function keyFor(u, r) {                         // what a card line is: the firs
   var ks = u.keys || [], mine = (r.value && r.value.keys) || [];
   return ks.filter(function (k) { return mine.indexOf(k) >= 0; })[0] || ks[0] || '';
 }
+// the product the trolley would most likely get for a line, for its photo (19 Dec 2026): what this week's shop has for it,
+// else the pack this dinner would buy, else the bottle or jar the recipe's words name, else the usual product
+function itemPic(it, r) {
+  var k = it.key, pics = S.pics || {}, v = r.value || {}, id = function (x) { return /^\d{4,8}$/.test(x || '') ? String(x) : ''; };
+  var L = k && onShopWeek(r) ? (S.shopping.dinners || []).filter(function (l) { return l.key === k; })[0] : null;
+  var got = (L && (id(L.ref) || id(L.pic))) || (k && v.prod && id(v.prod[k]));
+  if (got) return got;
+  var what = it.u.what.toLowerCase(), at = -1, word = '';
+  Object.keys(pics).forEach(function (w) {
+    var i = w.indexOf(' ') > 0 ? what.indexOf(w) : -1;
+    if (i >= 0 && (at < 0 || i < at)) { at = i; word = w; }
+  });
+  return id(pics[word]) || id(pics[k]);                 // none: a blank, not another product's photo
+}
 function isCur(r) { return [S.tonight, S.tomorrow].some(function (t) { return t && t.recipe && t.recipe.id === r.id; }); }
 function onShopWeek(r) {
   return !!(S.shopping && S.week && S.week.start && S.week.nights.some(function (n) { return n.recipe && n.recipe.id === r.id; }));
@@ -1219,7 +1240,7 @@ function fillNeed(nb, r, c) {
   }
   function row(it) {
     var busy = needBusy[it.id], pr = priceOf(it);           // no notes under an item: name, amount, cost, one toggle (17 Dec 2026)
-    return h('li', null,
+    return h('li', null, productPhoto(itemPic(it, r)),
       h('div', { class: 'w' }, h('b', null, it.u.what), it.u.amount ? h('span', null, cap(it.u.amount)) : null),
       h('span', { class: 'amt' }, pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'with ' + covered(it.key) : cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'mini', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
