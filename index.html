@@ -1484,7 +1484,7 @@ function stepText(t, use) {
     var words = hit && hit.was && hit.was.what !== hit.what ? hit.what.charAt(0).toLowerCase() + hit.what.slice(1) : m[1];
     out.push(h('b', null, words));
     // "half the oil": the amount is all of it, so it says so; a lone 1 says nothing ("the carrot 1")
-    var part = /\b(half|thirds?|most|some|little|one|two|rest|last|spoonful|squeeze)\b( of)?( the)?( juice of)?( the)? $/i.test(t.slice(0, m.index));
+    var part = /\b(half|thirds?|most|some|little|one|two|rest|last|(?:table|tea)?spoon(?:ful)?s?|squeeze)\b( of)?( the)?( juice of)?( the)? $/i.test(t.slice(0, m.index));
     if (hit && /[\d½¼¾⅓⅔]/.test(hit.amount) && hit.amount !== '1') { var all = hit.amount.replace(/ \(.*\)$/, '').replace(/^1 cloves$/, '1 clove'); out.push(' ', h('i', null, part ? '(' + all + ' in all)' : all)); }
   }
   times(t.slice(at));
