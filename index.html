@@ -344,12 +344,24 @@ form.add .btn { min-height: 46px; }
 .rv-sum { display: flex; justify-content: space-between; gap: 12px; padding: 4px 2px; margin: 0; }
 .rv-sum b { font-weight: 600; }
 .rv-walk { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; }
-.rv-steps { list-style: none; margin: 0; padding: 4px 14px; counter-reset: s; background: var(--surface); border: 1px solid var(--border); border-radius: var(--card); }
-.rv-steps li { counter-increment: s; position: relative; padding: 13px 0 13px 34px; line-height: 1.5; cursor: pointer; border-top: 1px solid var(--rule); transition: color .15s ease; }
-.rv-steps li:first-child { border-top: 0; }
-.rv-steps li::before { content: counter(s); position: absolute; left: 0; top: 13px; width: 22px; color: var(--accent); font-weight: 600; }
-.rv-steps li.done { color: var(--muted); }
-.rv-steps li.done::before { content: ''; height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317713a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") left center / 18px no-repeat; }
+/* the method: each step named, what goes in it in bold with how much, and the one you're up to marked */
+.rv-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.rv-steps li { counter-increment: s; position: relative; padding: 0 0 26px 46px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rv-steps li:last-child { padding-bottom: 8px; }
+.rv-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--sunken); color: var(--text);
+  display: grid; place-items: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color .15s ease; }
+.rv-steps li::after { content: ''; position: absolute; left: 14.5px; top: 36px; bottom: 6px; width: 1px; background: var(--border); }
+.rv-steps li:last-child::after { display: none; }
+.rv-steps li.now::before { background: var(--accent); color: #fff; }
+.rv-steps .st { display: block; font-size: 18px; line-height: 30px; font-weight: 600; letter-spacing: -.01em; }
+.rv-steps .tx { display: block; margin-top: 4px; font-size: 17px; line-height: 1.55; }
+.rv-steps .tx:first-child { margin-top: 2px; }
+.rv-steps .tx b { font-weight: 500; }
+.rv-steps .tx i { font-style: normal; color: var(--accent); white-space: nowrap; }
+.rv-steps li.done { color: var(--muted); padding-bottom: 14px; }
+.rv-steps li.done::before { content: ''; background: var(--sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317713a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.rv-steps li.done .st { font-weight: 500; }
+.rv-steps li.done .st + .tx { display: none; }
 .rv-note { color: var(--muted); font-size: 14px; margin: 12px 0; }
 .rv-nights { display: flex; flex-wrap: wrap; gap: 8px; }
 .rv-body > .btn { width: 100%; }
@@ -1335,7 +1347,7 @@ function fillNeed(nb, r, c) {
     return h('li', null, productPhoto(itemPic(it, r)),
       h(open && it.u.ref ? 'button' : 'div', { class: 'w', type: open && it.u.ref ? 'button' : null, onclick: open && it.u.ref ? function () { editItem(it.u); } : null,
         'aria-label': open && it.u.ref ? 'Change ' + it.u.what + (it.u.amount ? ', ' + it.u.amount : '') : null },
-        h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')), it.u.amount ? h('span', null, cap(it.u.amount)) : null),
+        h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')), it.u.amount ? h('span', null, cap(it.u.amount.replace(/^1 cloves$/, '1 clove'))) : null),
       h('span', { class: 'amt' }, pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'with ' + covered(it.key) : cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'mini', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
@@ -1365,6 +1377,8 @@ function refreshNeed() {
   if (!nb || !rvNow) return;
   var r = (S.recipes || []).filter(function (x) { return x.id === rvNow.id; })[0] || rvNow.r;
   fillNeed(nb, r, S.cards[rvNow.id] || rvNow.c);
+  var ol = document.getElementById('rvSteps'), c = cardNow(rvNow.id, S.cards[rvNow.id] || rvNow.c);
+  if (ol && c.method && c.method.steps.length) ol.replaceWith(methodList(c, doneSteps[rvNow.id] = doneSteps[rvNow.id] || {}));
   var cp = document.getElementById('rvCost');
   if (cp && r.value) cp.replaceWith(costPanel(r));
 }
@@ -1386,7 +1400,7 @@ function cardNow(id, c) {                            // a recipe's card with tho
     if (ref === 'all') { c.use = c.use.filter(function (x) { return !x.added; }); c.use.forEach(function (x) { if (x.was) back(x); }); c.edited = 0; }
     else if (e.what === null) { if (u && u.was) back(u); }
     else if (e.what === '') c.use = c.use.filter(function (x) { return x !== u; });
-    else if (u) { if (u.what !== e.what) u.keys = []; u.what = e.what; u.amount = e.amount; u.saving = true; }
+    else if (u) { if (!u.was && !u.added) u.was = { what: u.what, amount: u.amount }; if (u.what !== e.what) u.keys = []; u.what = e.what; u.amount = e.amount; u.saving = true; }
     else c.use.push({ what: e.what, amount: e.amount, where: '', keys: [], ref: e.tmp || ref, saving: true });
   });
   return c;
@@ -1456,6 +1470,44 @@ if (window.visualViewport) {                         // iPhone: the keyboard cov
   visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb);
 }
 
+// the method (methods.py): "Title\nWhat to do", what goes in written {words|its line on the card}, shown with the amount the
+// list above has for it, so a change to the recipe shows here too. A pasted method has no titles or marks: shown as it is.
+function stepText(t, use) {
+  var out = [], at = 0, rx = /\{([^{}|]+)\|([^{}|]+)(?:\|([^{}|]+))?\}/g, m;
+  function times(s) {                                  // cooking times and heat stand out
+    s.split(/(\d+(?:½)?(?: to \d+)? (?:minutes?|seconds?|hours?)\b|½ hours?\b|\d+°C)/).forEach(function (x, i) { if (x) out.push(i % 2 ? h('b', null, x) : x); });
+  }
+  while ((m = rx.exec(t))) {
+    times(t.slice(at, m.index));
+    at = rx.lastIndex;
+    var name = m[2].toLowerCase(), amt = m[3], hit = use.filter(function (u) { var o = u.was || u; return o.what && o.what.toLowerCase() === name && (!amt || o.amount === amt); })[0];
+    var words = hit && hit.was && hit.was.what !== hit.what ? hit.what.charAt(0).toLowerCase() + hit.what.slice(1) : m[1];
+    out.push(h('b', null, words));
+    // "half the oil": the amount is all of it, so it says so; a lone 1 says nothing ("the carrot 1")
+    var part = /\b(half|thirds?|most|some|little|one|two|rest|last|spoonful|squeeze)\b( of)?( the)?( juice of)?( the)? $/i.test(t.slice(0, m.index));
+    if (hit && /[\d½¼¾⅓⅔]/.test(hit.amount) && hit.amount !== '1') { var all = hit.amount.replace(/ \(.*\)$/, '').replace(/^1 cloves$/, '1 clove'); out.push(' ', h('i', null, part ? '(' + all + ' in all)' : all)); }
+  }
+  times(t.slice(at));
+  return out;
+}
+function methodList(c, done) {
+  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps' });
+  function mark() {                                    // the first one not ticked is the one you're up to
+    var up = false;
+    [].forEach.call(ol.children, function (li, i) {
+      var now = !done[i] && !up; if (now) up = true;
+      li.className = done[i] ? 'done' : now ? 'now' : '';
+      li.setAttribute('aria-pressed', String(!!done[i]));
+    });
+  }
+  c.method.steps.forEach(function (s, i) {
+    var cut = s.indexOf('\n'), tap = function () { done[i] = !done[i]; mark(); };
+    add(ol, h('li', { role: 'button', tabindex: '0', onclick: tap, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } },
+      cut > 0 ? h('span', { class: 'st' }, s.slice(0, cut)) : null, h('span', { class: 'tx' }, stepText(s.slice(cut + 1), c.use || []))));
+  });
+  mark();
+  return ol;
+}
 function openRecipe(r, title, o) {
   if (!r) return;
   o = o || {};
@@ -1500,11 +1552,7 @@ function openRecipe(r, title, o) {
   add(b, h('h2', null, 'Method'));
   if (c.loading) { /* waiting */ }
   else if (c.method && c.method.steps.length) {
-    add(b, h('ol', { class: 'rv-steps' }, c.method.steps.map(function (s, i) {
-      return h('li', { class: done[i] ? 'done' : '', role: 'button', tabindex: '0', 'aria-pressed': String(!!done[i]),
-        onclick: function () { done[i] = !done[i]; this.classList.toggle('done', done[i]); this.setAttribute('aria-pressed', String(done[i])); },
-        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); } } }, s);
-    })));
+    add(b, methodList(c, done));
   } else {
     if (r.book) add(b, h('p', { class: 'rv-note', style: 'margin-top:0' }, 'It’s in ' + r.book + '.'));
     if (r.link) add(b, h('a', { class: 'btn secondary', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it on ' + (r.source || 'the recipe site')));
