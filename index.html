@@ -524,6 +524,7 @@ function weekTitle() { return S.week.title.replace('Week of Monday ', 'Week of '
 
 function render() {
   wantPhotos();
+  photosAhead();
   if (reading) refreshNeed();
   var app = document.getElementById('app'), keep = tab === render.tab ? keepPlace(app) : null;
   render.tab = tab;
@@ -698,8 +699,26 @@ function sized(url, w) {
   if (/\/cdn\/shop\//.test(url)) return url.replace(/([?&])width=\d+/, '$1width=' + w);
   return url;
 }
+// One site's own address answers from Amsterdam, over a second before a photo starts (20 Dec 2026); the same files are on
+// its edge network, a few milliseconds away.
+function near(url) { return String(url).replace('.ams3.digitaloceanspaces.com/', '.ams3.cdn.digitaloceanspaces.com/'); }
+// Some sites give one large size only. Those photos are fetched ahead, quietly, two at a time, once the screen is up; the
+// service worker keeps every dinner photo on the phone, so each is downloaded once. Not on a data-saving connection.
+var ahead = false;
+function photosAhead() {
+  var sw = navigator.serviceWorker, net = navigator.connection;
+  if (ahead || !S || !S.recipes || !sw || !sw.controller || (net && net.saveData)) return;
+  ahead = true;
+  var left = S.recipes.filter(function (r) { return r.photo && !r.retired; }).map(function (r) { return near(r.photo); })
+    .filter(function (u) { return sized(u, 480) === u; });
+  function next() {
+    var u = left.shift(); if (!u) return;
+    var i = new Image(); i.referrerPolicy = 'no-referrer'; i.onload = i.onerror = next; i.src = u;
+  }
+  setTimeout(function () { next(); next(); }, 2500);
+}
 function photo(url, o) {
-  o = o || {};
+  o = o || {}; url = near(url);
   var widths = [480, 900, 1400], set = widths.map(function (w) { return sized(url, w) + ' ' + w + 'w'; });
   var tries = 0;
   return h('img', { class: o.cls || null, src: sized(url, 900), srcset: sized(url, 480) === url ? null : set.join(', '),
