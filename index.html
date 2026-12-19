@@ -312,6 +312,23 @@ form.add .btn { min-height: 46px; }
 .rv-move .w span { display: block; color: var(--muted); font-size: 14px; }
 .rv-move .amt { font-size: 15px; font-weight: 500; text-align: right; white-space: nowrap; }
 .rv-move .mini { width: 98px; padding: 0; }
+.rv-move button.w { min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rv-move button.w:active { opacity: .55; }
+.rv-change { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
+/* change one item: a short sheet over the recipe, above the keyboard */
+.edit-scrim { position: fixed; inset: 0; background: rgba(20, 21, 18, .4); z-index: 34; display: none; }
+.edit { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 35; max-width: 640px; margin: 0 auto; background: var(--surface); border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: none; }
+.editing .edit-scrim { display: block; animation: fade .2s ease; }
+.editing .edit { display: block; animation: up .24s cubic-bezier(.2, .8, .2, 1); }
+.edit .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.edit h2 { font-size: 20px; letter-spacing: -0.015em; margin: 0; }
+.edit .two { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 12px; }
+.edit label { display: block; font-size: 14px; font-weight: 500; }
+.edit label .field { display: block; margin-top: 6px; }
+.edit .acts { display: flex; gap: 12px; margin-top: 16px; }
+.edit .acts .btn { flex: 1 1 0; }
+.edit > .link { margin: 8px 0 0 -4px; }
 @media (max-width: 359px) {                           /* the narrowest phones: the price sits above its button */
   .rv-move li { grid-template-columns: 44px minmax(0, 1fr) 98px; row-gap: 4px; }
   .rv-move .prod-img, .rv-move .w { grid-row: 1 / span 2; }
@@ -355,6 +372,8 @@ form.add .btn { min-height: 46px; }
   </div>
 </div>
 <div class="recipe" id="recipe" role="dialog" aria-modal="true" aria-labelledby="rvTitle" tabindex="-1"></div>
+<div class="edit-scrim" id="editScrim"></div>
+<form class="edit" id="edit" role="dialog" aria-modal="true" aria-labelledby="editTitle" tabindex="-1" autocomplete="off"></form>
 <nav class="tabbar" aria-label="Sections">
   <button type="button" id="tabDinners" data-tab="dinners"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Dinners</button>
   <button type="button" id="tabRecipes" data-tab="recipes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Recipes</button>
@@ -418,7 +437,7 @@ function add(el, c) {
   else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
 }
 // the one icon set (Lucide, ISC licence), drawn inline
-var ICONS = { back: 'm15 18-6-6 6-6', next: 'm9 18 6-6-6-6', plus: 'M5 12h14M12 5v14', minus: 'M5 12h14', search: 'M21 21l-4.34-4.34M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16',
+var ICONS = { close: 'M18 6 6 18M6 6l12 12', back: 'm15 18-6-6 6-6', next: 'm9 18 6-6-6-6', plus: 'M5 12h14M12 5v14', minus: 'M5 12h14', search: 'M21 21l-4.34-4.34M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16',
   bin: 'M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
   out: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' };
 function icon(name, small) {
@@ -523,12 +542,13 @@ function shopStep() {
   if (o && o.state === 'ordered') return { text: cap(o.detail || 'On its way') + '.', pill: ['Ordered', 'ok'] };
   if (o && o.state === 'cancelled') return { text: 'Cancelled at Coles. ' + cap(o.detail || ''), pill: ['Cancelled', 'warn'] };
   if (w.built) {
-    if (w.slot) return { text: w.slot + '. Check out in the Coles app by ' + clock(w.slotHold) + '.', pill: ['Slot held', 'ok'] };
-    if (sa.pending) return { text: 'The Mac books a Monday morning slot within half an hour.', pill: ['Booking', ''] };
+    if (w.slot) return { text: w.slot + '. Check out by ' + clock(w.slotHold) + ': nothing’s ordered until you do.', pill: ['Slot held', 'ok'],
+      act: h('a', { class: 'btn primary', href: 'https://www.coles.com.au/', target: '_blank', rel: 'noopener' }, 'Open Coles') };
+    if (sa.pending) return { text: 'The Mac books a Monday morning slot next time it checks.', pill: ['Booking', ''] };
     if (sa.last && sa.last.status === 'no slot') return { text: 'No slot booked' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Try again, or pick one at checkout.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
     return { text: 'Change anything you like in the Coles app. When it’s right, book the slot, then check out within two hours.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
   }
-  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'The Mac is filling the trolley now.' : 'Approved. The Mac fills the trolley within half an hour while it’s awake, 7am to 9pm.', pill: ['Filling', ''] };
+  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'The Mac is filling the trolley now.' : 'Approved. The Mac fills the trolley next time it checks, while it’s awake, 7am to 9pm.', pill: ['Filling', ''] };
   if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { text: f.last.detail || 'The trolley isn’t full yet.', act: f.can ? fill('Try again') : null, pill: ['Not finished', 'warn'] };
   if (w.ready) return { text: f.can ? 'Approved.' : 'Approved. The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, pill: ['Approved', 'ok'] };
   var held = Object.keys(w.holds);
@@ -1113,7 +1133,7 @@ function needItems(r, use) {
     var onCard = {};
     use.forEach(function (u) { onCard[keyFor(u, r)] = 1; });
     use = use.concat((r.value.buys || []).filter(function (k) { return !onCard[k]; })
-      .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; }));
+      .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k], ref: 'k:' + k }; }));
   }
   var items = use.map(function (u) {
     var k = keyFor(u, r), label = k ? nameOf(k) : cap(u.what), id = k || label, it = { u: u, key: k, id: id, label: label, sub: '' };
@@ -1223,7 +1243,7 @@ function fillNeed(nb, r, c) {
     add(nb, h('div', { class: 'rv-list' }, h('h3', null, 'You’ll need'), h('ul', { class: 'rv-need' }, c.use.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
     return;
   }
-  var items = needItems(r, use), live = onShopWeek(r);
+  var items = needItems(r, use), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
   // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
   var v = r.value, priced = {}, shown = 0;
@@ -1241,7 +1261,9 @@ function fillNeed(nb, r, c) {
   function row(it) {
     var busy = needBusy[it.id], pr = priceOf(it);           // no notes under an item: name, amount, cost, one toggle (17 Dec 2026)
     return h('li', null, productPhoto(itemPic(it, r)),
-      h('div', { class: 'w' }, h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')), it.u.amount ? h('span', null, cap(it.u.amount)) : null),
+      h(open && it.u.ref ? 'button' : 'div', { class: 'w', type: open && it.u.ref ? 'button' : null, onclick: open && it.u.ref ? function () { editItem(it.u); } : null,
+        'aria-label': open && it.u.ref ? 'Change ' + it.u.what + (it.u.amount ? ', ' + it.u.amount : '') : null },
+        h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')), it.u.amount ? h('span', null, cap(it.u.amount)) : null),
       h('span', { class: 'amt' }, pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'with ' + covered(it.key) : cents(pr)) : null),
       it.move || it.pending ? h('button', { class: 'mini', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
@@ -1253,7 +1275,13 @@ function fillNeed(nb, r, c) {
   add(nb, h('div', { class: 'rv-list home' },
     h('h3', null, h('span', null, 'At home'), h('span', { class: 'n' }, String(home.length))),
     home.length ? h('ul', { class: 'rv-move' }, home.map(row)) : h('p', { class: 'rv-empty' }, 'Nothing at home yet.')));
-  if (v && v.cost) {
+  if (open) add(nb, h('div', { class: 'rv-change' },
+    h('button', { class: 'link', type: 'button', onclick: function () { editItem(null); } }, icon('plus', true), 'Add an item'),
+    c.edited ? h('button', { class: 'link', type: 'button', onclick: function () {
+      if (!this.sure) { this.sure = true; this.textContent = 'Tap again to undo all ' + c.edited; return; }
+      saveItem('all', null, '', 'Back to the original recipe.');
+    } }, c.edited === 1 ? 'Undo 1 change' : 'Undo ' + c.edited + ' changes') : null));
+  if (v && v.cost && !rvSaving) {
     var total = weekCost(r), rest = Math.round((total - shown) * 100) / 100;
     if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
     add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, money(total))));
@@ -1266,6 +1294,63 @@ function refreshNeed() {
   fillNeed(nb, r, S.cards[rvNow.id] || rvNow.c);
   var cp = document.getElementById('rvCost');
   if (cp && r.value) cp.replaceWith(costPanel(r));
+}
+
+// ---- change the recipe itself: tap an item for its name and amount, or to take it out; it stays changed, and the cost
+// and the shop follow (19 Dec 2026). The original is always kept, so any of it can be put back. ----
+var rvSaving = false;
+function editItem(u) {
+  var f = document.getElementById('edit'), was = u && u.was;
+  f.textContent = '';
+  var name = h('input', { class: 'field', name: 'what', maxlength: '60', autocapitalize: 'sentences', enterkeyhint: 'done' });
+  var amt = h('input', { class: 'field', name: 'amount', maxlength: '30', autocapitalize: 'none', enterkeyhint: 'done', placeholder: '300g' });
+  name.value = u ? u.what : ''; amt.value = u ? u.amount : '';
+  add(f, h('div', { class: 'top' }, h('h2', { id: 'editTitle' }, u ? 'Change this item' : 'Add an item'),
+    h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Close', onclick: closeEdit }, icon('close'))));
+  add(f, h('div', { class: 'two' }, h('label', null, 'Item', name), h('label', null, 'Amount', amt)));
+  add(f, h('div', { class: 'acts' },
+    u ? h('button', { class: 'btn secondary', type: 'button', onclick: function () { saveItem(u.ref, '', '', u.what + ' is out of this recipe.'); } }, 'Remove') : null,
+    h('button', { class: 'btn primary', type: 'submit' }, u ? 'Save' : 'Add')));
+  if (was) add(f, h('button', { class: 'link', type: 'button', onclick: function () { saveItem(u.ref, null, '', 'Back to ' + was.what + '.'); } }, 'Back to ' + joinDots([was.what, was.amount])));
+  f.onsubmit = function (e) {
+    e.preventDefault();
+    var w = name.value.trim(), a = amt.value.trim();
+    if (!w) { name.focus(); return; }
+    if (u && w === u.what && a === u.amount) { closeEdit(); return; }
+    saveItem(u ? u.ref : '', w, a, null);
+  };
+  document.getElementById('toast').className = 'toast';
+  document.body.classList.add('editing');
+  (u ? f : name).focus({ preventScroll: true });
+}
+function closeEdit() {
+  document.body.classList.remove('editing');
+  if (document.activeElement) document.activeElement.blur();
+  document.getElementById('recipe').focus({ preventScroll: true });
+}
+// shown changed at once; the server's answer brings the exact cost, or the change goes back if it didn't save
+function saveItem(ref, what, amount, msg) {
+  var mine = rvNow, id = mine.id, old = S.cards[id] || mine.c, c = JSON.parse(JSON.stringify(old)), u = c.use.filter(function (x) { return x.ref === ref; })[0];
+  if (document.body.classList.contains('editing')) closeEdit();
+  if (what === '') c.use = c.use.filter(function (x) { return x !== u; });
+  else if (what && u) { if (u.what !== what) u.keys = []; u.what = cap(what); u.amount = amount; }
+  else if (what) c.use.push({ what: cap(what), amount: amount, where: '', keys: [], ref: 'new' });
+  rvSaving = true; mine.c = S.cards[id] = c; refreshNeed();
+  var p = call('setRecipe', id, ref, what, amount), back = null;
+  p.then(function (s) { back = s.cards[id]; }, function () { /* act says why */ });
+  act(p, null).then(function () {
+    rvSaving = false;
+    mine.c = S.cards[id] = back || old;
+    refreshNeed();
+    if (!back) return;
+    var now = what && back.use.filter(function (x) { return x.what.toLowerCase() === what.toLowerCase(); })[0];
+    toast(msg || (now && !now.keys.length ? 'Saved. There’s no price for it: tap Need it to put it on the order.' : 'Saved.'));
+  });
+}
+document.getElementById('editScrim').addEventListener('click', closeEdit);
+if (window.visualViewport) {                         // iPhone: the keyboard covers the page's foot, so the sheet sits on top of it
+  var kb = function () { document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(window.innerHeight - visualViewport.height - visualViewport.offsetTop)) + 'px'); };
+  visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb);
 }
 
 function openRecipe(r, title, o) {
@@ -1362,6 +1447,7 @@ function costPanel(r) {                              // the price under the titl
   return h('span', { id: 'rvCost', 'aria-live': 'polite' }, price(r.value.cost ? weekCost(r) : r.value.week, r));
 }
 function closeRecipe() {
+  document.body.classList.remove('editing');
   rvNow = null;
   if (checkedNew && S) { checkedNew = false; var y = window.scrollY; render(); window.scrollTo(0, y); }
   reading = null;
@@ -1373,7 +1459,7 @@ function closeRecipe() {
   if (wake) { wake.release().catch(function () {}); wake = null; }
 }
 window.addEventListener('popstate', function () { if (reading) closeRecipe(); });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && reading) history.back(); });
+document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !reading) return; if (document.body.classList.contains('editing')) closeEdit(); else history.back(); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
 
 // ---- swap sheet ----
