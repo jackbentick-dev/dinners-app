@@ -283,7 +283,9 @@ form.add .btn { min-height: 46px; }
 .toast { position: fixed; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; background: var(--text); color: #fff; width: max-content;
   padding: 12px 16px; border-radius: var(--ctl); font-size: 15px; font-weight: 500; max-width: min(420px, calc(100% - 32px)); box-shadow: 0 6px 20px rgba(0, 0, 0, .16); display: none; } /* taste-skill-ignore: toast floats */
 .toast.on { display: block; animation: fade .18s ease; }
-.busy { opacity: .6; pointer-events: none; transition: opacity .15s; }
+.saving { position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 41; background: var(--sunken); color: var(--muted);
+  padding: 6px 12px; border-radius: var(--ctl); font-size: 14px; font-weight: 500; pointer-events: none; display: none; }
+.saving.on { display: block; }
 
 /* the recipe: a full screen to cook from */
 .recipe { position: fixed; inset: 0; z-index: 30; background: var(--ground); overflow-y: auto; -webkit-overflow-scrolling: touch; display: none; overscroll-behavior: contain; }
@@ -373,6 +375,7 @@ form.add .btn { min-height: 46px; }
 </div>
 <div class="recipe" id="recipe" role="dialog" aria-modal="true" aria-labelledby="rvTitle" tabindex="-1"></div>
 <div class="edit-scrim" id="editScrim"></div>
+<div class="saving" id="saving" role="status">Saving…</div>
 <form class="edit" id="edit" role="dialog" aria-modal="true" aria-labelledby="editTitle" tabindex="-1" autocomplete="off"></form>
 <nav class="tabbar" aria-label="Sections">
   <button type="button" id="tabDinners" data-tab="dinners"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Dinners</button>
@@ -406,7 +409,7 @@ function call(fn) {
 function apiCall(fn, args) {
   var url = 'https://script.google.com/macros/s/' + API.s + '/exec';
   var req = fn === 'getState' ? fetch(url + '?fn=getState&k=' + encodeURIComponent(API.k), { cache: 'no-store' })
-    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: fn, args: args }) });
+    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: fn, args: args }), keepalive: true });   // it still goes if the app is closed straight after
   return req.then(function (r) { return r.json(); }, function () {
     throw new Error(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.');
   }).then(function (j) {
@@ -461,11 +464,47 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, 3800);
 }
 function act(p, msg) {
-  var app = document.getElementById('app');
-  app.classList.add('busy');
-  return p.then(function (s) { S = s; render(); if (msg) toast(msg); })
-    .catch(function (e) { toast(e.message || 'That didn’t go through. Try again.'); })
-    .then(function () { app.classList.remove('busy'); });
+  // nothing is greyed out or locked while it saves (19 Dec 2026): only the button just tapped waits, so it can't go twice
+  var ev = window.event, el = ev && ev.currentTarget, b = !el || !el.tagName ? null : el.tagName === 'BUTTON' ? el : el.tagName === 'FORM' ? el.querySelector('[type=submit]') : null;
+  if (b) b.disabled = true;
+  flying++; showSaving();
+  return p.then(function (s) { take(s); render(); if (msg) toast(msg); })
+    .catch(function (e) { if (b) b.disabled = false; toast(e.message || 'That didn’t go through. Try again.'); })
+    .then(function () { flying--; showSaving(); });
+}
+// the newest reading of the week wins: two taps can be answered in either order
+function take(s) {
+  if (S && S.asOf && s.asOf && s.asOf < S.asOf) return false;
+  S = s;
+  laid.forEach(function (f) { f(S); });
+  return true;
+}
+// a tap still on its way is laid over every answer that comes before its own, so it never flicks back
+var laid = [];
+function lay(f) { f(S); laid.push(f); return function () { var i = laid.indexOf(f); if (i >= 0) laid.splice(i, 1); }; }
+// the tap's own answer takes its place; if it didn't save, back(S) puts the screen right again
+function actOver(f, back, p, msg) {
+  var off = lay(f), ok = false;
+  p = p.then(function (s) { ok = true; off(); return s; });
+  render();
+  return act(p, msg).then(function () { if (!ok) { off(); back(S); render(); } });
+}
+var flying = 0;
+function showSaving() {
+  clearTimeout(showSaving.t);
+  var on = function () { document.getElementById('saving').className = 'saving' + (flying || edits.length ? ' on' : ''); };
+  if (flying || edits.length) showSaving.t = setTimeout(on, 400); else on();
+}
+// a swapped night shows its new dinner at once; if it doesn't save, the old one comes back
+function swapNight(date, value, msg) {
+  var find = function (s) { return s.week.nights.concat(s.later || []).filter(function (x) { return x.date === date; })[0]; }, was = null;
+  return actOver(function (s) {
+    var n = find(s);
+    if (!n) return;
+    was = { dinner: n.dinner, kind: n.kind, recipe: n.recipe };
+    n.dinner = value; n.recipe = s.recipes.filter(function (r) { return r.title === value; })[0] || null;
+    n.kind = n.recipe ? 'recipe' : value === 'No dinner' ? 'none' : 'planner';
+  }, function (s) { var n = find(s); if (n && was) { n.dinner = was.dinner; n.kind = was.kind; n.recipe = was.recipe; } }, call('setDinner', date, value), msg);
 }
 
 // ---- the screen ----
@@ -474,7 +513,27 @@ function weekTitle() { return S.week.title.replace('Week of Monday ', 'Week of '
 function render() {
   wantPhotos();
   if (reading) refreshNeed();
-  var app = document.getElementById('app');
+  var app = document.getElementById('app'), keep = tab === render.tab ? keepPlace(app) : null;
+  render.tab = tab;
+  draw(app);
+  if (keep) keep();
+}
+// an answer arriving redraws the screen under someone's thumb: what's half typed and how far a shelf is scrolled stay put
+function keepPlace(app) {
+  var el = document.activeElement, typed = [].map.call(app.querySelectorAll('input[name]'), function (i) { return [i.name, i.value, i === el, i.selectionStart]; });
+  var rails = [].map.call(app.querySelectorAll('.rail'), function (r) { return r.scrollLeft; });
+  return function () {
+    typed.forEach(function (t) {
+      var i = app.querySelector('input[name="' + t[0] + '"]');
+      if (!i) return;
+      i.value = t[1];
+      if (t[2]) { i.focus({ preventScroll: true }); try { i.setSelectionRange(t[3], t[3]); } catch (e) { /* not a text field */ } }
+    });
+    var now = app.querySelectorAll('.rail');
+    if (now.length === rails.length) rails.forEach(function (x, i) { if (x) now[i].scrollLeft = x; });
+  };
+}
+function draw(app) {
   app.textContent = '';
   app.setAttribute('data-tab', tab);
   ['dinners', 'recipes', 'shopping'].forEach(function (t) {
@@ -516,7 +575,7 @@ function offerPanel() {
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary', type: 'button', onclick: function () {
         var t = r.title; offer = null; clearOffer();
-        act(call('setDinner', n.date, t), n.night + ' is now ' + t + '.');
+        swapNight(n.date, t, n.night + ' is now ' + t + '.');
       } }, 'Swap ' + n.night),
       h('button', { class: 'btn secondary', type: 'button', onclick: function () { offer = null; clearOffer(); render(); } }, 'Not now'),
       h('button', { class: 'link', type: 'button', onclick: function () { openRecipe(r, r.title); } }, 'See the recipe')));
@@ -589,13 +648,13 @@ function walkLine() {
 }
 // what a dinner's lists hold: the same two lists its recipe shows (needItems), counted
 function useOf(r) {
-  var c = S.cards[r.id];
+  var c = S.cards[r.id] && cardNow(r.id, S.cards[r.id]);
   return c && c.use && c.use.length ? c.use : ((r.value && r.value.keys) || []).filter(function (k) { return k !== 'water' && k !== 'salt'; })
     .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; });
 }
 function needCount(r) {
   if (!r || !r.value || !r.value.buys) return null;
-  var items = needItems(r, useOf(r));
+  var items = needItems(r, useOf(r), goneFrom(r.id));
   return { buy: items.filter(function (i) { return i.buy; }).length, home: items.filter(function (i) { return !i.buy; }).length };
 }
 
@@ -846,7 +905,9 @@ function renderShopping(app) {
     h('form', { class: 'add', onsubmit: function (e) {
       e.preventDefault();
       var v = input.value.trim(); if (!v) return;
-      act(call('addRequest', 'pantry', v), cap(v) + goesOn());
+      input.value = '';                                // free for the next one; back in the box if it didn't go
+      var p = call('addRequest', 'pantry', v), ok = false; p.then(function () { ok = true; }, function () { /* act says why */ });
+      act(p, cap(v) + goesOn()).then(function () { var f = document.querySelector('#app form.add [name=item]'); if (!ok && f && !f.value) f.value = v; });
     } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Add'))));
 
   function day(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); }
@@ -870,8 +931,11 @@ function brandsPanel() {
       h('b', { id: 'bpH' }, 'Brands and swaps'), S.brands.reviewed ? null : h('span', { class: 'v' }, 'Not checked'), icon('next')));
 }
 function setBrandRule(x, sub, deals) {
-  x.sub = sub; x.deals = deals; x.by = S.name; render();
-  act(call('setBrand', x.ref, sub, deals), null);
+  var was = [x.sub, x.deals, x.by], put = function (s, a) {
+    var y = s.brands && s.brands.aisles.concat(s.brands.items).filter(function (b) { return b.ref === x.ref; })[0];
+    if (y) { y.sub = a[0]; y.deals = a[1]; y.by = a[2]; }
+  };
+  actOver(function (s) { put(s, [sub, deals, s.name]); }, function (s) { put(s, was); }, call('setBrand', x.ref, sub, deals), null);
 }
 function seg(label, opts, now, pick, off) {
   return h('div', { class: 'seg' }, h('span', { class: 'lbl' }, label),
@@ -953,17 +1017,20 @@ function productPhoto(id) {
     onerror: function () { this.className = 'prod-img none'; } });
 }
 
-var saving = {};
+var saving = {}, qtyOff = {};
 function setQty(l, name, q) {
   var E = S.shopping.edits = S.shopping.edits || {};
   E[l.ref] = { qty: q, who: S.name };
+  if (qtyOff[l.ref]) qtyOff[l.ref]();
+  var off = qtyOff[l.ref] = lay(function (s) { if (s.shopping) (s.shopping.edits = s.shopping.edits || {})[l.ref] = { qty: q, who: s.name }; });
   render();
   clearTimeout(saving[l.ref]);
-  saving[l.ref] = setTimeout(function () {
+  var mine = saving[l.ref] = setTimeout(function () {
     call('setItem', l.ref, name, q).then(function (s) {
-      delete saving[l.ref];
-      if (!Object.keys(saving).length) { S = s; render(); }
-    }).catch(function (e) { delete saving[l.ref]; toast(e.message || 'That didn’t save. Try again.'); load(); });
+      off();
+      if (saving[l.ref] === mine) delete saving[l.ref];
+      take(s); render();
+    }).catch(function (e) { off(); if (saving[l.ref] === mine) delete saving[l.ref]; toast(e.message || 'That didn’t save. Try again.'); load(); });
   }, 800);
 }
 
@@ -1127,12 +1194,12 @@ function needAct(id, p, msg, home) {
   flips[id] = home; refreshNeed(); toast(msg);
   act(p, null).then(function () { delete flips[id]; refreshNeed(); });
 }
-function needItems(r, use) {
+function needItems(r, use, gone) {
   var sh = S.shopping, live = onShopWeek(r);
   if (use.length && r.value && (live || !isCur(r))) {      // bought for it but not on its card: listed too, so it can be taken off
     var onCard = {};
     use.forEach(function (u) { onCard[keyFor(u, r)] = 1; });
-    use = use.concat((r.value.buys || []).filter(function (k) { return !onCard[k]; })
+    use = use.concat((r.value.buys || []).filter(function (k) { return !onCard[k] && (gone || []).indexOf(k) < 0; })
       .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k], ref: 'k:' + k }; }));
   }
   var items = use.map(function (u) {
@@ -1216,6 +1283,9 @@ function needItems(r, use) {
     it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn(), false); };
     return it;
   });
+  items.forEach(function (it) {                     // changed a moment ago: what it costs, and whether it's at home, comes with the answer
+    if (it.u.saving && !it.key) { it.buy = true; it.move = null; it.pending = true; }
+  });
   items.forEach(function (it) {                     // moved a moment ago: shown where it's going
     if (!flips.hasOwnProperty(it.id) || it.buy === !flips[it.id]) return;
     it.buy = !flips[it.id]; it.sub = it.buy ? 'going on the shop' : 'you said it’s at home'; it.move = null; it.pending = true;
@@ -1233,6 +1303,8 @@ function dontNeed(L, k, label, off, others, inTrolley, saidHave) {
   if (k && (off || saidHave)) needAct(k, call('setHome', k, off ? 'have' : 'gone'), msg, off); else toast(msg);
 }
 function fillNeed(nb, r, c) {
+  c = cardNow(r.id, c);
+  var unsaved = edits.some(function (e) { return e.id === r.id; });
   nb.textContent = '';
   // no cook card yet: the recipe's own list from its costing, without amounts
   var use = c.use.length ? c.use : c.loading ? [] : ((r.value && r.value.keys) || []).filter(function (k) { return k !== 'water' && k !== 'salt'; })
@@ -1243,12 +1315,12 @@ function fillNeed(nb, r, c) {
     add(nb, h('div', { class: 'rv-list' }, h('h3', null, 'You’ll need'), h('ul', { class: 'rv-need' }, c.use.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
     return;
   }
-  var items = needItems(r, use), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
+  var items = needItems(r, use, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
   // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
   var v = r.value, priced = {}, shown = 0;
   var priceOf = function (it) {
-    if (!v || !v.cost || !it.key || priced[it.key] || !v.cost.hasOwnProperty(it.key)) return null;
+    if (!v || !v.cost || !it.key || it.u.saving || priced[it.key] || !v.cost.hasOwnProperty(it.key)) return null;
     priced[it.key] = 1;
     var c = itemCost(r, it.key, it.id);
     shown += c;
@@ -1281,7 +1353,8 @@ function fillNeed(nb, r, c) {
       if (!this.sure) { this.sure = true; this.textContent = 'Tap again to undo all ' + c.edited; return; }
       saveItem('all', null, '', 'Back to the original recipe.');
     } }, c.edited === 1 ? 'Undo 1 change' : 'Undo ' + c.edited + ' changes') : null));
-  if (v && v.cost && !rvSaving) {
+  if (v && v.cost && unsaved) add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, '…')));
+  else if (v && v.cost) {
     var total = weekCost(r), rest = Math.round((total - shown) * 100) / 100;
     if (Math.abs(rest) >= 0.01) add(nb, h('p', { class: 'rv-sum' }, h('span', null, 'Everything else'), h('b', null, cents(rest))));
     add(nb, h('p', { class: 'rv-sum' }, h('span', null, cur ? 'This dinner’s share of this week’s shop' : 'Total this week'), h('b', null, money(total))));
@@ -1298,7 +1371,26 @@ function refreshNeed() {
 
 // ---- change the recipe itself: tap an item for its name and amount, or to take it out; it stays changed, and the cost
 // and the shop follow (19 Dec 2026). The original is always kept, so any of it can be put back. ----
-var rvSaving = false;
+var edits = [], editRefs = {}, editNo = 0, editTurn = Promise.resolve();      // changes not saved yet, in order; they're sent one at a time
+function refOf(e) { return editRefs[e.ref] || e.ref; }
+function goneFrom(id) {                              // what those changes take off the recipe: still in its last costing
+  return edits.filter(function (e) { return e.id === id; }).reduce(function (a, e) { return a.concat(e.gone); }, []);
+}
+function cardNow(id, c) {                            // a recipe's card with those changes on it
+  var mine = edits.filter(function (e) { return e.id === id; });
+  if (!mine.length || !c || !c.use) return c;
+  c = JSON.parse(JSON.stringify(c));
+  mine.forEach(function (e) {
+    var ref = refOf(e), u = c.use.filter(function (x) { return x.ref === ref; })[0];
+    var back = function (x) { x.what = x.was.what; x.amount = x.was.amount; x.keys = []; x.was = null; x.saving = true; };
+    if (ref === 'all') { c.use = c.use.filter(function (x) { return !x.added; }); c.use.forEach(function (x) { if (x.was) back(x); }); c.edited = 0; }
+    else if (e.what === null) { if (u && u.was) back(u); }
+    else if (e.what === '') c.use = c.use.filter(function (x) { return x !== u; });
+    else if (u) { if (u.what !== e.what) u.keys = []; u.what = e.what; u.amount = e.amount; u.saving = true; }
+    else c.use.push({ what: e.what, amount: e.amount, where: '', keys: [], ref: e.tmp || ref, saving: true });
+  });
+  return c;
+}
 function editItem(u) {
   var f = document.getElementById('edit'), was = u && u.was;
   f.textContent = '';
@@ -1328,23 +1420,34 @@ function closeEdit() {
   if (document.activeElement) document.activeElement.blur();
   document.getElementById('recipe').focus({ preventScroll: true });
 }
-// shown changed at once; the server's answer brings the exact cost, or the change goes back if it didn't save
+// shown changed at once, with the app free to use; the answer brings the exact cost, or the change goes back if it didn't save
 function saveItem(ref, what, amount, msg) {
-  var mine = rvNow, id = mine.id, old = S.cards[id] || mine.c, c = JSON.parse(JSON.stringify(old)), u = c.use.filter(function (x) { return x.ref === ref; })[0];
+  ref = editRefs[ref] || ref;                        // an added item saved while its sheet was open
+  var id = rvNow.id, r = rvNow.r, card = cardNow(id, S.cards[id] || rvNow.c), u = card.use.filter(function (x) { return x.ref === ref; })[0];
   if (document.body.classList.contains('editing')) closeEdit();
-  if (what === '') c.use = c.use.filter(function (x) { return x !== u; });
-  else if (what && u) { if (u.what !== what) u.keys = []; u.what = cap(what); u.amount = amount; }
-  else if (what) c.use.push({ what: cap(what), amount: amount, where: '', keys: [], ref: 'new' });
-  rvSaving = true; mine.c = S.cards[id] = c; refreshNeed();
-  var p = call('setRecipe', id, ref, what, amount), back = null;
-  p.then(function (s) { back = s.cards[id]; }, function () { /* act says why */ });
-  act(p, null).then(function () {
-    rvSaving = false;
-    mine.c = S.cards[id] = back || old;
-    refreshNeed();
-    if (!back) return;
-    var now = what && back.use.filter(function (x) { return x.what.toLowerCase() === what.toLowerCase(); })[0];
-    toast(msg || (now && !now.keys.length ? 'Saved. There’s no price for it: tap Need it to put it on the order.' : 'Saved.'));
+  var key = /^k:/.test(ref) ? ref.slice(2) : u && u.what !== what ? keyFor(u, r) : '';
+  var e = { id: id, ref: ref, what: what ? cap(what) : what, amount: amount, msg: msg, gone: key ? [key] : [] };
+  if (!ref) e.tmp = e.ref = 'new' + (++editNo);      // its own name once it's saved (editRefs)
+  edits.push(e); refreshNeed(); showSaving();
+  editTurn = editTurn.then(function () { return sendEdit(e); });
+}
+function sendEdit(e) {
+  var ref = e.tmp ? '' : refOf(e), got = null;
+  var over = function () { edits.splice(edits.indexOf(e), 1); showSaving(); };
+  if (/^new/.test(ref)) { over(); refreshNeed(); return; }                       // a change to an added item that didn't save
+  var p = call('setRecipe', e.id, ref, e.what, e.amount);
+  p.then(function (s) { got = s.cards[e.id]; }, function () { /* act says why */ });
+  return act(p, null).then(function () {
+    over();
+    if (got) {
+      S.cards[e.id] = got;
+      if (rvNow && rvNow.id === e.id) rvNow.c = got;
+      if (e.tmp) editRefs[e.tmp] = 'n:' + got.use.reduce(function (m, x) { return /^n:/.test(x.ref) ? Math.max(m, +x.ref.slice(2)) : m; }, 0);
+    }
+    if (!reading) render(); else refreshNeed();
+    if (!got || edits.length) return;
+    var now = e.what && got.use.filter(function (x) { return x.what.toLowerCase() === e.what.toLowerCase(); })[0];
+    toast(e.msg || (now && !now.keys.length ? 'Saved. There’s no price for it: tap Need it to put it on the order.' : 'Saved.'));
   });
 }
 document.getElementById('editScrim').addEventListener('click', closeEdit);
@@ -1364,7 +1467,7 @@ function openRecipe(r, title, o) {
     var want = r.id;
     call('getRecipe', r.id).then(function (got) {
       if (!got) return;
-      S.cards[want] = got;
+      S.cards[want] = S.cards[want] || got;            // a change saved meanwhile brought a newer one
       if (reading === want) { var y = document.getElementById('recipe').scrollTop; openRecipe(r, title, { walk: o.walk }); document.getElementById('recipe').scrollTop = y; }
     }).catch(function () { /* offline: the card shows what it has */ });
   }
@@ -1415,7 +1518,7 @@ function openRecipe(r, title, o) {
       return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(here), title: n.dinner || 'Not planned',
         onclick: here ? null : function () {
           history.back();
-          act(call('setDinner', n.date, title), n.night + ' is now ' + title + '.');
+          swapNight(n.date, title, n.night + ' is now ' + title + '.');
         } }, n.night.slice(0, 3) + ' ' + (+n.date.slice(8)));
     })));
   }
@@ -1484,7 +1587,7 @@ document.getElementById('search').addEventListener('input', function (e) { query
 
 function choose(value, msg) {
   var n = sheetFor; closeSheet();
-  act(call('setDinner', n.date, value), msg);
+  swapNight(n.date, value, msg);
 }
 function renderSheet() {
   var n = sheetFor, chips = document.getElementById('chips'), body = document.getElementById('sbody');
@@ -1521,10 +1624,10 @@ function renderSheet() {
 // ---- start ----
 function load() {
   call('getState').then(function (s) {
-    function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : v; }); }
+    function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : v; }); }
     var same = !offline && S && key(s) === key(S);   // the same, give or take the minute: leave the screen be
-    S = s; offline = false;
-    if (!same) render();
+    offline = false;
+    if (take(s) && !same) render();                    // unless a tap's answer got here first, and is newer
   })
     .catch(function (e) {
       if (S) { offline = S.now.slice(11, 16) + ' on ' + S.today; render(); return; }
