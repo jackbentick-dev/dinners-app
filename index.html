@@ -599,16 +599,29 @@ function clearOffer() { try { history.replaceState(history.state, '', location.p
 function approveAndFill() {
   var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
   act(call('setApproval', true), w.holds[other] ? 'Approved. ' + S.names[other] + ' asked to hold, so the trolley fills once they approve too.'
-    : 'Approved. The Mac fills the trolley next time it’s awake; nothing’s ordered until you check out.');
+    : 'Approved. The trolley fills ' + fillWhen() + '; nothing’s ordered until you check out.');
 }
+// When the trolley fill next looks for work: every half hour, 7am to 8:30pm, Friday to Sunday (the Mac task
+// coles-trolley-fill, MAC.md). The screen says when, not who (21 Dec 2026: "the Mac", "when it's awake" read as unreliable).
+function nextFillCheck(from) {
+  var d = new Date(from || Date.now()); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() < 30 ? 30 : 60);
+  for (var i = 0; i < 400; i++) {
+    var day = d.getDay(), hr = d.getHours();
+    if ((day === 5 || day === 6 || day === 0) && hr >= 7 && hr <= 20) break;
+    d.setMinutes(d.getMinutes() + 30);
+  }
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function fillWhen() { return 'at about ' + clock(nextFillCheck()); }
 // Where the week's shop is up to, in one sentence, with the one thing to tap: the top card on Dinners and on Shopping
 // (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
 function shopStep() {
   var w = S.week, f = S.fill || {}, sa = S.slotAsk || {}, me = S.who;
   var o = ((S.orders && S.orders.list) || []).filter(function (x) { return String(x.order) === '1'; })[0];
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
-  function fill(text) { return btn(text, function () { act(call('requestFill'), 'Sent to the Mac.'); }); }
-  function book() { return btn('Book the slot', function () { act(call('requestSlot'), 'Sent to the Mac.'); }); }
+  function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
+  function book() { return btn('Book the slot', function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { text: 'No dinners yet. The planner picks them on Friday morning, or tap Add on a night.' };
   if (o && o.state === 'delivered') return { text: 'Delivered.', pill: ['Delivered', 'ok'] };
   if (o && o.state === 'ordered') return { text: cap(o.detail || 'On its way') + '.', pill: ['Ordered', 'ok'] };
@@ -616,11 +629,11 @@ function shopStep() {
   if (w.built) {
     if (w.slot) return { text: w.slot + '. Check out by ' + clock(w.slotHold) + ': nothing’s ordered until you do.', pill: ['Slot held', 'ok'],
       act: h('a', { class: 'btn primary', href: 'https://www.coles.com.au/', target: '_blank', rel: 'noopener' }, 'Open Coles') };
-    if (sa.pending) return { text: 'The Mac books a Monday morning slot next time it checks.', pill: ['Booking', ''] };
+    if (sa.pending) return { text: 'Booking a Monday morning slot ' + fillWhen() + '.', pill: ['Booking', ''] };
     if (sa.last && sa.last.status === 'no slot') return { text: 'No slot booked' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Try again, or pick one at checkout.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
     return { text: 'Change anything you like in the Coles app. When it’s right, book the slot, then check out within two hours.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
   }
-  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'The Mac is filling the trolley now.' : 'Approved. The Mac fills the trolley next time it checks, while it’s awake, 7am to 9pm.', pill: ['Filling', ''] };
+  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'Filling the trolley now.' : 'Approved. The trolley fills ' + fillWhen() + '.', pill: ['Filling', ''] };
   if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { text: f.last.detail || 'The trolley isn’t full yet.', act: f.can ? fill('Try again') : null, pill: ['Not finished', 'warn'] };
   if (w.ready) return { text: f.can ? 'Approved.' : 'Approved. The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, pill: ['Approved', 'ok'] };
   var held = Object.keys(w.holds);
@@ -959,7 +972,7 @@ function ruleText(sub, deals) {
 function brandsPanel() {
   return h('section', { class: 'panel', 'aria-labelledby': 'bpH' },
     h('button', { class: 'nav', style: 'margin:-8px 0', type: 'button', onclick: function () { setTab('brands'); } },
-      h('b', { id: 'bpH' }, 'Brands and swaps'), S.brands.reviewed ? null : h('span', { class: 'v' }, 'Not checked'), icon('next')));
+      h('b', { id: 'bpH' }, 'Brands and swaps'), S.brands.reviewed ? null : h('span', { class: 'v' }, 'Using defaults'), icon('next')));
 }
 function setBrandRule(x, sub, deals) {
   var was = [x.sub, x.deals, x.by], put = function (s, a) {
@@ -984,7 +997,7 @@ function renderBrands(app) {
   var deals = [['stick', DEAL_WORDS.stick], ['switch', DEAL_WORDS.switch]];
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'baH' },
     h('div', { class: 'ph' }, h('h2', { id: 'baH' }, 'By aisle'), h('span', { class: 'meta' }, b.aisles.length + ' aisles')),
-    h('p', { class: 'fine top' }, '“If it’s out” is what the Mac does when Coles has none: same brand means another pack of it; similar means any brand of the same thing. “On a deal” is whether it may switch to another product that would do, when that’s at least 20% cheaper.'),
+    h('p', { class: 'fine top' }, '“If it’s out” is what the fill does when Coles has none: same brand means another pack of it; similar means any brand of the same thing. “On a deal” is whether it may switch to another product that would do, when that’s at least 20% cheaper.'),
     h('ul', { class: 'rows' }, b.aisles.map(function (a) {
       return h('li', { class: 'stack' }, h('div', { class: 't' }, h('b', null, a.name), h('span', null, cap(a.product))),
         a.aisle === 'meat' ? h('div', { class: 'seg' }, h('span', { class: 'lbl' }, 'If it’s out'), h('span', { class: 'fixed' }, 'Swap the dinner, not the meat'))
@@ -1013,7 +1026,7 @@ function renderBrands(app) {
     h('p', { class: 'fine top' }, b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '. Change anything any time.'
       : 'Anything you didn’t change stays as it is. Coles can also swap things when it packs the order: the trolley message lists what to turn that off for.'),
     h('button', { class: 'btn primary', type: 'button', onclick: function () {
-      act(call('setBrand', 'all', '', ''), 'Saved. The Mac follows these from the next fill.').then(function () { setTab('shopping'); });
+      act(call('setBrand', 'all', '', ''), 'Saved. The next fill follows these.').then(function () { setTab('shopping'); });
     } }, 'Looks right')));
 }
 
@@ -1235,6 +1248,7 @@ function needItems(r, use, gone) {
   }
   var items = use.map(function (u) {
     var k = keyFor(u, r), label = k ? nameOf(k) : cap(u.what), id = k || label, it = { u: u, key: k, id: id, label: label, sub: '' };
+    var say = cap(u.what);           // toasts name it as the row does ("Instant noodles", not the costing's "Ramen")
     var at = S.athome || {};
     var ask = S.pantry.filter(function (p) { return p.what.toLowerCase() === label.toLowerCase(); })[0];
     var where = '';
@@ -1254,19 +1268,19 @@ function needItems(r, use, gone) {
     }
     if (!live) {                       // not on next week: the moves change what's at home (and staples go on the order)
       it.buy = !!(k && r.value && (r.value.buys || []).indexOf(k) >= 0);
-      if (it.buy) { if (k) it.move = function () { needAct(id, call('setHome', k, 'have'), label + ' is counted at home.', true); }; return it; }
+      if (it.buy) { if (k) it.move = function () { needAct(id, call('setHome', k, 'have'), say + ' is counted at home.', true); }; return it; }
       if (k && at[k]) {
         it.sub = at[k] === 'have' ? 'you said it’s at home' : 'at home';
-        it.move = function () { needAct(id, call('setHome', k, 'gone'), label + ' is off what’s at home.', false); };
+        it.move = function () { needAct(id, call('setHome', k, 'gone'), say + ' is off what’s at home.', false); };
         return it;
       }
       if (ask) {
         it.buy = true; it.sub = 'on the next order, added by ' + ask.who;
-        if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.', true); };
+        if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), say + ' comes off the order.', true); };
         return it;
       }
       it.sub = '';
-      it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn(), false); };
+      it.move = function () { needAct(id, call('addRequest', 'pantry', label), say + goesOn(), false); };
       return it;
     }
     var L = k ? (sh.dinners || []).filter(function (l) { return l.key === k; })[0] : null;
@@ -1285,7 +1299,7 @@ function needItems(r, use, gone) {
       it.buy = inTrolley ? !said : q > 0;
       it.sub = it.buy ? joinDots([inTrolley ? (st === 'later' ? 'on the next shop' : 'in the trolley') : L.each != null ? (q > 1 ? q + ' for ' : '') + money(L.each * q) : '', also])
         : joinDots(['you said it’s at home', inTrolley ? 'take it out of the trolley in the Coles app' : '']);
-      it.move = function () { dontNeed(L, k, label, it.buy, others, inTrolley, at[k] === 'have'); };
+      it.move = function () { dontNeed(L, k, label, it.buy, others, inTrolley, at[k] === 'have', say); };
       return it;
     }
     var home = k ? (sh.home || []).filter(function (x) { return x.key === k && x.said !== 'gone'; })[0] : null;
@@ -1306,12 +1320,12 @@ function needItems(r, use, gone) {
     if (ask) {
       it.buy = true;
       it.sub = 'added by ' + ask.who;
-      if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), label + ' comes off the order.', true); };
+      if (!/^(done|needs)/.test(ask.status)) it.move = function () { needAct(id, call('addRequest', 'pantry', 'fine for ' + label), say + ' comes off the order.', true); };
       return it;
     }
     it.buy = false;
     it.sub = '';
-    it.move = function () { needAct(id, call('addRequest', 'pantry', label), label + goesOn(), false); };
+    it.move = function () { needAct(id, call('addRequest', 'pantry', label), say + goesOn(), false); };
     return it;
   });
   items.forEach(function (it) {                     // changed a moment ago: what it costs, and whether it's at home, comes with the answer
@@ -1325,9 +1339,9 @@ function needItems(r, use, gone) {
 }
 // Don't need: off the shop, and counted at home in the leftovers (setHome "at home": the Mac adds a pack of it to
 // leftovers.csv, so later weeks know it's there). Need it undoes both. The Mac never takes things out of the trolley.
-function dontNeed(L, k, label, off, others, inTrolley, saidHave) {
-  var msg = off ? label + ' is off the shop and counted at home' + (others.length ? ' (it was for ' + others.join(' and ') + ' too)' : '')
-      + (inTrolley ? '. It’s in the trolley: take it out in the Coles app.' : '.') : label + ' is back on the shop.';
+function dontNeed(L, k, label, off, others, inTrolley, saidHave, say) {
+  var msg = off ? (say || label) + ' is off the shop and counted at home' + (others.length ? ' (it was for ' + others.join(' and ') + ' too)' : '')
+      + (inTrolley ? '. It’s in the trolley: take it out in the Coles app.' : '.') : (say || label) + ' is back on the shop.';
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
   if (rvNow) markChecked(rvNow.id);
   if (inTrolley || !k || !off) setQty(L, label, off ? 0 : null);
