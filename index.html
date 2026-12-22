@@ -1174,6 +1174,7 @@ function shortPanel() {
   var P = shopParts(), gone = P.lines.concat(P.regs, P.other).filter(function (l) { return l.status === 'missed'; }), paid = /^(Ordered|Arriving today)$/.test(st.title);
   function nights(l) { return w.nights.filter(function (n) { return n.recipe && n.date >= S.today && (l.for || []).indexOf(n.dinner) >= 0; }); }
   var add_ = P.lines.filter(function (l) { return /^(later|planned)$/.test(l.status) && buyQty(l) > 0 && nights(l).length; });
+  if (S.shopping.moved) add_ = [];
   if (st.title === 'Delivered') { paid = true; gone = []; }              // it's here: what didn't come has been seen, and the nights say so
   function line(l) {
     var ns = nights(l), swap = l.main ? ns.filter(function (n) { return !n.locked; })[0] : null;
