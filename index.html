@@ -995,6 +995,9 @@ function plainly(d) {
   if (/bot check|access denied/i.test(d)) return 'Coles stopped the trolley from filling. Try again a bit later.';
   return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.');
 }
+// The Coles app itself on an iPhone (Apple's list says it opens this address; without the app it's the App Store's page for it).
+// The website, which it opened before 23 Dec 2026, wants signing in to.
+var COLES = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'https://links.coles.com.au/' : 'https://www.coles.com.au/';
 // Where the week's shop is up to: what's happening, what it means, and the one thing to tap. The top card on Dinners and on
 // Shopping (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
 function shopStep() {
@@ -1023,7 +1026,7 @@ function shopStep() {
       also: h('button', { class: 'btn', type: 'button', onclick: function () { act(call('setItem', 'x:not-ordered', 'Not ordered', 0), 'OK. The next dinners are picked on Friday morning.'); } }, 'No, it wasn’t') };
     var look = w.found ? ' ' + w.found + (w.found === 1 ? ' other thing was' : ' other things were') + ' in the trolley already, so look through it before you pay.' : '';
     if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + look, also: paid, short: 'Check out',
-      act: h('a', { class: 'btn primary', href: 'https://www.coles.com.au/', target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
+      act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
       : { icon: 'clock', title: 'Getting a delivery slot', text: 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
     if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
