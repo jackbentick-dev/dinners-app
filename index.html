@@ -421,9 +421,8 @@ function apiCall(fn, args) {
   var url = 'https://script.google.com/macros/s/' + API.s + '/exec';
   var req = fn === 'getState' ? fetch(url + '?fn=getState&k=' + encodeURIComponent(API.k), { cache: 'no-store' })
     : fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: fn, args: args }), keepalive: true });   // it still goes if the app is closed straight after
-  return req.then(function (r) { return r.json(); }, function () {
-    throw new Error(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.');
-  }).then(function (j) {
+  var far = function () { throw new Error(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.'); };
+  return req.then(function (r) { return r.json().catch(far); }, far).then(function (j) {
     if (j.error) throw new Error(j.error);
     offline = false;
     if (fn !== 'getRecipe' && fn !== 'getPhotos')        // only the week is kept for opening offline, never a recipe or the photos
@@ -480,7 +479,7 @@ function act(p, msg) {
   if (b) b.disabled = true;
   flying++; showSaving();
   return p.then(function (s) { take(s); render(); if (msg) toast(msg); })
-    .catch(function (e) { if (b) b.disabled = false; toast(e.message || 'That didn’t go through. Try again.'); })
+    .catch(function (e) { if (b) b.disabled = false; toast(e.message || 'That didn’t go through. Try again.'); setTimeout(load, 2500); })      // it may have saved and only the answer got lost
     .then(function () { flying--; showSaving(); });
 }
 // the newest reading of the week wins: two taps can be answered in either order
@@ -508,14 +507,17 @@ function showSaving() {
 }
 // a swapped night shows its new dinner at once; if it doesn't save, the old one comes back
 function swapNight(date, value, msg) {
-  var find = function (s) { return s.week.nights.concat(s.later || []).filter(function (x) { return x.date === date; })[0]; }, was = null;
+  var find = function (s) { return s.week.nights.concat(s.next || []).filter(function (x) { return x.date === date; })[0]; }, was = null;
+  var inWeek = S.week.nights.some(function (x) { return x.date === date; });
   return actOver(function (s) {
     var n = find(s);
     if (!n) return;
-    was = { dinner: n.dinner, kind: n.kind, recipe: n.recipe };
+    was = { dinner: n.dinner, kind: n.kind, recipe: n.recipe, ticks: s.week.ticks, ready: s.week.ready };
+    if (inWeek && (s.week.ticks.p1 || s.week.ticks.p2)) { s.week.ticks = { p1: false, p2: false }; s.week.ready = false; }     // as the server does (setDinner)
     n.dinner = value; n.recipe = s.recipes.filter(function (r) { return r.title === value; })[0] || null;
     n.kind = n.recipe ? 'recipe' : value === 'No dinner' ? 'none' : 'planner';
-  }, function (s) { var n = find(s); if (n && was) { n.dinner = was.dinner; n.kind = was.kind; n.recipe = was.recipe; } }, call('setDinner', date, value), msg);
+  }, function (s) { var n = find(s); if (n && was) { n.dinner = was.dinner; n.kind = was.kind; n.recipe = was.recipe; s.week.ticks = was.ticks; s.week.ready = was.ready; } }, call('setDinner', date, value),
+    inWeek && (S.week.ticks.p1 || S.week.ticks.p2) ? msg.replace(/\.$/, '') + '. Approve the week again when it’s right.' : msg);
 }
 
 // ---- the screen ----
@@ -534,7 +536,12 @@ function render() {
 function keepPlace(app) {
   var el = document.activeElement, typed = [].map.call(app.querySelectorAll('input[name]'), function (i) { return [i.name, i.value, i === el, i.selectionStart]; });
   var rails = [].map.call(app.querySelectorAll('.rail'), function (r) { return r.scrollLeft; });
+  // an opened list stays open: "Other regulars (30)" folded up under the thumb at every Add, and so did a brand being changed
+  var label = function (d) { return d.firstChild.textContent.replace(/\d+/g, ''); }, opened = {}, y = window.scrollY;
+  [].forEach.call(app.querySelectorAll('details[open]'), function (d) { opened[label(d)] = 1; });
   return function () {
+    [].forEach.call(app.querySelectorAll('details'), function (d) { if (opened[label(d)]) d.open = true; });
+    if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
     typed.forEach(function (t) {
       var i = app.querySelector('input[name="' + t[0] + '"]');
       if (!i) return;
@@ -555,7 +562,7 @@ function draw(app) {
   if (tab === 'brands') return renderBrands(app);
   if (tab === 'shopping') return renderShopping(app);
   if (tab === 'recipes') return renderRecipes(app);
-  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the week as of ' + offline + '; changes need signal.'));
+  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, offline + ' This is the week as of ' + readAt() + '; changes need signal.'));
   if (offer) { var op = offerPanel(); if (op) add(app, op); }    // what the notification opened: first
   var hr = +S.now.slice(11, 13), cooking = S.tonight && S.tonight.kind === 'recipe' && hr >= 14 && hr < 21;
   if (S.arrival && S.arrival.length) add(app, h('section', { class: 'panel', 'aria-labelledby': 'arH' },
@@ -612,6 +619,12 @@ function nextFillCheck(from) {
   function p(n) { return (n < 10 ? '0' : '') + n; }
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
+// asked for, and the check that should have filled it went by over 45 minutes ago (22 Dec 2026: it kept promising the next half hour)
+function lateFill(last) {
+  if (!last || last.status !== 'requested' || !/^\d{4}-\d\d-\d\d \d?\d:\d\d/.test(last.when)) return false;
+  var asked = new Date(last.when.replace(' ', 'T').replace(/T(\d):/, 'T0$1:')), due = nextFillCheck(asked).replace(' ', 'T');
+  return Date.parse(S.now.slice(0, 16).replace(' ', 'T')) - Date.parse(due) > 45 * 6e4;
+}
 function fillWhen() { return 'at about ' + clock(nextFillCheck()); }
 // Where the week's shop is up to, in one sentence, with the one thing to tap: the top card on Dinners and on Shopping
 // (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
@@ -621,6 +634,7 @@ function shopStep() {
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
   function book() { return btn('Book the slot', function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
+  if (w.missed) return { text: 'This week’s shop wasn’t ordered. The next dinners are picked on Friday morning.', pill: ['Not ordered', ''] };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { text: 'No dinners yet. The planner picks them on Friday morning, or tap Add on a night.' };
   if (o && o.state === 'delivered') return { text: 'Delivered.', pill: ['Delivered', 'ok'] };
   if (o && o.state === 'ordered') return { text: cap(o.detail || 'On its way') + '.', pill: ['Ordered', 'ok'] };
@@ -632,7 +646,7 @@ function shopStep() {
     if (sa.last && sa.last.status === 'no slot') return { text: 'No slot booked' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Try again, or pick one at checkout.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
     return { text: 'Change anything you like in the Coles app. When it’s right, book the slot, then check out within two hours.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
   }
-  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'Filling the trolley now.' : 'Approved. The trolley fills ' + fillWhen() + '.', pill: ['Filling', ''] };
+  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'Filling the trolley now.' : (lateFill(f.last) ? 'Approved, but the trolley hasn’t filled yet. It tries again ' : 'Approved. The trolley fills ') + fillWhen() + '.', pill: ['Filling', ''] };
   if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { text: f.last.detail || 'The trolley isn’t full yet.', act: f.can ? fill('Try again') : null, pill: ['Not finished', 'warn'] };
   if (w.ready) return { text: f.can ? 'Approved.' : 'Approved. The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, pill: ['Approved', 'ok'] };
   var held = Object.keys(w.holds);
@@ -640,11 +654,13 @@ function shopStep() {
 }
 function approvePanel() {                             // one approval for the house (17 Dec 2026)
   var w = S.week, st = shopStep();
+  var picked = (S.next || []).filter(function (n) { return n.recipe; });
   return h('section', { class: 'panel approve', 'aria-label': 'This week’s shop' },
-    w.built ? null : walkLine(),
+    w.built || w.missed ? null : walkLine(),
     st.act ? h('div', { class: 'actions' }, st.act) : null,
-    h('p', { class: 'fine' }, st.text, !w.built && w.ticks[S.who] ? [' ', h('button', { class: 'link inline', type: 'button',
-      onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval')] : null));
+    h('p', { class: 'fine' }, st.text, !w.built && !w.missed && w.ticks[S.who] ? [' ', h('button', { class: 'link inline', type: 'button',
+      onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval')] : null),
+    picked.length ? h('p', { class: 'fine' }, 'Picked for next week: ' + picked.map(function (n) { return n.night.slice(0, 3) + ' ' + n.dinner; }).join(', ') + '.') : null);
 }
 
 // Going through the week's dinners, one recipe after another, saying what’s at home (17 Dec 2026: the toggles in
@@ -818,11 +834,11 @@ function clock(t) {                                   // '2026-12-13 20:20' -> '
 function renderShopping(app) {
   var sh = S.shopping, w = S.week;
   add(app, head('Shopping', !sh || !w.start ? 'Next week isn’t planned yet. Dinners are picked on Friday morning.' : weekTitle(), sh && w.start ? shopStep().pill : null));
-  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, 'No signal. This is the list as of ' + offline + '; changes need signal.'));
+  if (offline) add(app, h('p', { class: 'offline', role: 'status' }, offline + ' This is the list as of ' + readAt() + '; changes need signal.'));
   if (!sh) { if (S.brands) add(app, brandsPanel()); return; }
 
   var E = sh.edits || {};
-  function planned(l) { return l.off ? 0 : l.qty; }
+  function planned(l) { return l.off ? 0 : l.plan != null && E[l.ref] && E[l.ref].qty != null ? l.plan : l.qty; }
   function qtyOf(l) { var e = E[l.ref]; return e && e.qty != null ? e.qty : planned(l); }
   var lines = (sh.dinners || []).slice().sort(function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); }), other = sh.other;
   var off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
@@ -860,7 +876,7 @@ function renderShopping(app) {
         h('button', { type: 'button', 'aria-label': 'One more ' + title, disabled: q >= 24,
           onclick: function () { setQty(l, title, q + 1 === planned(l) ? null : q + 1); } }, icon('plus', true))));
     var e = E[l.ref];
-    var changed = e && e.qty != null && !gone && !l.off ? 'changed from ' + l.qty : '';
+    var changed = e && e.qty != null && e.qty !== planned(l) && !gone && !l.off ? 'changed from ' + planned(l) : '';
     if (gone && fixed(l) && /^(trolley|waiting|later)$/.test(l.status)) changed = 'not needed: take it out in the Coles app';
     return h('li', { class: gone && !l.off ? 'gone' : null }, productPhoto(l.pic || l.ref), h('div', { class: 't' }, h('b', null, title), h('span', null, cap(joinDots([sub, changed])))), right);
   }
@@ -992,7 +1008,7 @@ function seg(label, opts, now, pick, off) {
 function renderBrands(app) {
   var b = S.brands;
   add(app, h('button', { class: 'link back', type: 'button', onclick: function () { setTab('shopping'); } }, icon('back'), 'Shopping'));
-  add(app, head('Brands and swaps', 'Filled in from your last 41 Coles orders. Change only what’s wrong; each tap saves.'));
+  add(app, head('Brands and swaps', 'Filled in from your Coles orders. Change only what’s wrong; each tap saves.'));
   if (!b) return add(app, h('p', { class: 'empty' }, 'This arrives with the next planner run.'));
   var subs = [['no', SUB_WORDS.no], ['brand', SUB_WORDS.brand], ['similar', SUB_WORDS.similar]];
   var deals = [['stick', DEAL_WORDS.stick], ['switch', DEAL_WORDS.switch]];
@@ -1062,7 +1078,7 @@ function productPhoto(id) {
     onerror: function () { this.className = 'prod-img none'; } });
 }
 
-var saving = {}, qtyOff = {};
+var saving = {}, qtyOff = {}, unsent = {};             // unsent: taps on − and + still waiting to be sent together
 function setQty(l, name, q) {
   var E = S.shopping.edits = S.shopping.edits || {};
   E[l.ref] = { qty: q, who: S.name };
@@ -1070,14 +1086,20 @@ function setQty(l, name, q) {
   var off = qtyOff[l.ref] = lay(function (s) { if (s.shopping) (s.shopping.edits = s.shopping.edits || {})[l.ref] = { qty: q, who: s.name }; });
   render();
   clearTimeout(saving[l.ref]);
-  var mine = saving[l.ref] = setTimeout(function () {
+  var send = function () {
+    delete unsent[l.ref];
     call('setItem', l.ref, name, q).then(function (s) {
       off();
       if (saving[l.ref] === mine) delete saving[l.ref];
       take(s); render();
     }).catch(function (e) { off(); if (saving[l.ref] === mine) delete saving[l.ref]; toast(e.message || 'That didn’t save. Try again.'); load(); });
-  }, 800);
+  };
+  unsent[l.ref] = function () { clearTimeout(mine); send(); };
+  var mine = saving[l.ref] = setTimeout(send, 800);
 }
+function sendNow() { Object.keys(unsent).forEach(function (k) { unsent[k](); }); }
+window.addEventListener('pagehide', sendNow);
+document.addEventListener('visibilitychange', function () { if (document.hidden) sendNow(); });
 
 function setTab(t) {
   if (t === tab) { window.scrollTo(0, 0); return; }
@@ -1139,7 +1161,7 @@ function renderRecipes(app) {
     ['weekend', 'Weekend cooks', function (r) { return r.weekend; }]
   ];
   add(app, head('Recipes', all.length + ' dinners'));
-  var input = h('input', { class: 'field', type: 'search', placeholder: 'Search dinners', 'aria-label': 'Search dinners',
+  var input = h('input', { class: 'field', type: 'search', name: 'find', placeholder: 'Search dinners', 'aria-label': 'Search dinners',
     value: rxQuery, autocomplete: 'off', oninput: function () {
       rxQuery = this.value; var pos = this.selectionStart; render();
       var f = document.querySelector('main .search input'); if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(pos, pos); }
@@ -1596,6 +1618,7 @@ function openRecipe(r, title, o) {
     if (r.link) add(b, h('a', { class: 'btn secondary', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it on ' + (r.source || 'the recipe site')));
   }
   var nights = S.week && S.week.start ? S.week.nights.filter(function (n) { return !n.locked; }) : [];
+  if (!nights.length) nights = S.next || [];           // this week's shop is in, or gone: a pick is for the week after
   var onWeek = nights.filter(function (n) { return n.recipe && n.recipe.id === r.id; });
   if (nights.length) {
     add(b, h('h2', null, onWeek.length ? 'On ' + onWeek.map(function (n) { return n.night; }).join(' and ') : 'Cook it next week'));
@@ -1659,7 +1682,7 @@ function openSheet(n) {
   document.getElementById('sheetTitle').textContent = (n.kind === 'empty' || n.kind === 'none' ? 'Dinner for ' : 'Swap ') + n.label;
   var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
   document.getElementById('sheetNote').textContent = inWeek && (S.week.ticks.p1 || S.week.ticks.p2)
-    ? 'Changing a dinner this week clears both approvals.' : 'Now: ' + (n.dinner || 'not planned') + '.';
+    ? 'The week is approved. Changing a dinner means approving it again.' : 'Now: ' + (n.dinner || 'not planned') + '.';
   document.body.classList.add('open');
   renderSheet();
   document.getElementById('sbody').scrollTop = 0;
@@ -1708,6 +1731,21 @@ function renderSheet() {
 }
 
 // ---- start ----
+function stampOf(d) { function p(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function readAt() {                                  // when the week on screen was read: "8:20pm today", "5pm on Mon 21 Dec"
+  var t = S.asOf ? stampOf(new Date(S.asOf)) : S.now, h = +t.slice(11, 13), m = t.slice(14, 16);
+  return (h % 12 || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? 'am' : 'pm') + (t.slice(0, 10) === stampOf(new Date()).slice(0, 10) ? ' today' : ' on ' + dayOf(t.slice(0, 10)));
+}
+// the week kept on the phone, opened on a later day: tonight is that day's dinner, not the one from when it was kept
+function onDay(s, now) {
+  if (!s.today || s.today === now.slice(0, 10)) return s;
+  var got = s.week.built || ((s.orders && s.orders.list) || []).some(function (o) { return String(o.order) === '1' && /^(ordered|delivered|cancelled)$/.test(o.state); });
+  var at = function (iso) { return (s.lastWeek || []).concat(s.week.nights).filter(function (n) { return n.date === iso && n.recipe && (n.date < s.week.start || got); })[0] || null; };
+  var d = new Date(now.slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() + 1);
+  s.today = now.slice(0, 10); s.now = now; s.tonight = at(s.today); s.tomorrow = at(stampOf(d).slice(0, 10)); s.ahead = []; s.arrival = [];
+  s.week.missed = !!s.week.start && s.today >= s.week.start && !got;
+  return s;
+}
 function load() {
   call('getState').then(function (s) {
     function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : v; }); }
@@ -1716,7 +1754,11 @@ function load() {
     if (take(s) && !same) render();                    // unless a tap's answer got here first, and is newer
   })
     .catch(function (e) {
-      if (S) { offline = S.now.slice(11, 16) + ' on ' + S.today; render(); return; }
+      if (S) {
+        offline = navigator.onLine === false ? 'No signal.' : 'Couldn’t reach the planner.'; render();
+        clearTimeout(load.again); load.again = setTimeout(function () { if (!document.hidden) load(); }, 30000);     // and again in a while, by itself
+        return;
+      }
       var app = document.getElementById('app'); app.textContent = '';
       add(app, [head('Couldn’t load the week', e.message || 'Check your signal and try again.'),
         h('button', { class: 'btn secondary', type: 'button', onclick: function () { this.disabled = true; load(); } }, 'Try again')]);
@@ -1724,9 +1766,10 @@ function load() {
 }
 if (API) try {                                       // open instantly on the last state, then refresh
   var saved = JSON.parse(localStorage.getItem('dinners-state') || 'null');
-  if (saved && saved.who) { S = saved; render(); }
+  if (saved && saved.who) { S = onDay(saved, stampOf(new Date())); render(); }
 } catch (e) { /* no saved state */ }
 document.addEventListener('visibilitychange', function () { if (!document.hidden && S && !sheetFor) load(); });
+window.addEventListener('online', load);             // back in signal: the week as it is now
 load();
 </script>
 </body>

@@ -1,6 +1,6 @@
 // Dinners home-screen app: keeps the screen itself on the phone so it opens instantly and without signal.
 // The week's state is not cached here: the page keeps the last one it saw (localStorage) and asks the script for news.
-var CACHE = 'dinners-c0a639728c';
+var CACHE = 'dinners-3d38ff5e77';
 var DISHES = 'dinners-dishes';   // dinner photos: kept across updates of the app
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
@@ -15,10 +15,15 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
-  if (req.mode === 'navigate') {                       // the page: newest when there's signal, the kept copy when not
-    e.respondWith(fetch(req).then(function (r) {
-      var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put('index.html', copy); }); return r;
-    }).catch(function () { return caches.match('index.html'); }));
+  if (req.mode === 'navigate') {                       // the page: newest when there's signal, the kept copy when there's none or it's slow
+    var net = fetch(req).then(function (r) {
+      if (!r.ok) return caches.match('index.html').then(function (hit) { return hit || r; });      // never an error page over the app
+      var copy = r.clone(); return caches.open(CACHE).then(function (c) { return c.put('index.html', copy); }).then(function () { return r; }, function () { return r; });
+    });
+    var kept = function () { return caches.match('index.html'); };
+    var slow = new Promise(function (res) { setTimeout(res, 2000); }).then(kept);
+    e.waitUntil(net.catch(function () { /* offline */ }));                    // a slow one still arrives, for next time
+    e.respondWith(Promise.race([net.catch(kept), slow.then(function (hit) { return hit || net; })]));
     return;
   }
   if (url.origin === location.origin) {
