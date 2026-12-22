@@ -308,14 +308,20 @@ form.add .btn { min-height: 46px; }
 .rv-list h3 { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .rv-list h3 .n { font-size: 15px; font-weight: 500; color: var(--muted); }
 .rv-move, .rv-need { list-style: none; margin: 0; padding: 0; }
-.rv-move li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 98px; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.rv-move li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 98px; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-top: 1px solid var(--rule); }
 .rv-list.home .rv-move li { border-top-color: var(--home-rule); }
 .rv-move .w b { display: block; overflow-wrap: anywhere; font-weight: 500; line-height: 1.3; }
 .rv-move .w span { display: block; color: var(--muted); font-size: 14px; }
-.rv-move .amt { font-size: 15px; font-weight: 500; text-align: right; white-space: nowrap; }
+.rv-move .w .amt { display: inline; color: var(--text); font-weight: 500; white-space: nowrap; }
+.rv-move .w .amt i { font-style: normal; font-weight: 400; color: var(--muted); }
 .rv-move .mini { width: 98px; padding: 0; }
 .rv-move button.w { min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rv-move button.w:active { opacity: .55; }
+@media (max-width: 359px) {                           /* the narrowest phones: a slimmer toggle, so the name keeps its width */
+  .rv-move li { grid-template-columns: 40px minmax(0, 1fr) 86px; gap: 10px; }
+  .rv-move .mini { width: 86px; font-size: 13px; }
+  .rv-move .prod-img { width: 40px; height: 40px; }
+}
 .rv-change { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
 /* change one item: a short sheet over the recipe, above the keyboard */
 .edit-scrim { position: fixed; inset: 0; background: rgba(20, 21, 18, .4); z-index: 34; display: none; }
@@ -331,13 +337,6 @@ form.add .btn { min-height: 46px; }
 .edit .acts { display: flex; gap: 12px; margin-top: 16px; }
 .edit .acts .btn { flex: 1 1 0; }
 .edit > .link { margin: 8px 0 0 -4px; }
-@media (max-width: 359px) {                           /* the narrowest phones: the price sits above its button */
-  .rv-move li { grid-template-columns: 44px minmax(0, 1fr) 98px; row-gap: 4px; }
-  .rv-move .prod-img, .rv-move .w { grid-row: 1 / span 2; }
-  .rv-move .amt { grid-column: 3; grid-row: 1; }
-  .rv-move .mini { grid-column: 3; grid-row: 2; }
-  .rv-move .amt:empty + .mini { grid-row: 1 / span 2; }
-}
 .rv-empty { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
 .rv-need li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--rule); }
 .rv-need li span:last-child { color: var(--muted); text-align: right; }
@@ -736,8 +735,10 @@ function photo(url, o) {
   var tries = 0;
   return h('img', { class: o.cls || null, src: sized(url, 900), srcset: sized(url, 480) === url ? null : set.join(', '),
     sizes: o.sizes || '100vw', alt: o.alt || '', loading: o.eager ? null : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    onload: function () { this.style.visibility = ''; },
     onerror: function () {
       var img = this;
+      img.style.visibility = 'hidden';      // no broken-image mark or alt text while it tries again: the tile's own grey shows
       if (++tries <= 2) {
         setTimeout(function () {
           var bust = (tries === 2 ? 'r' : 'q') + '=' + tries;
@@ -1377,11 +1378,15 @@ function fillNeed(nb, r, c) {
   }
   function row(it) {
     var busy = needBusy[it.id], pr = priceOf(it);           // no notes under an item: name, amount, cost, one toggle (17 Dec 2026)
+    // the cost goes on the amount's line, so a phone gives the name the width it needs (22 Dec 2026)
+    var cost = pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'with ' + covered(it.key) : cents(pr)) : '',
+      amount = it.u.amount ? cap(it.u.amount.replace(/^1 cloves$/, '1 clove')) : '';
     return h('li', null, productPhoto(itemPic(it, r)),
       h(open && it.u.ref ? 'button' : 'div', { class: 'w', type: open && it.u.ref ? 'button' : null, onclick: open && it.u.ref ? function () { editItem(it.u); } : null,
         'aria-label': open && it.u.ref ? 'Change ' + it.u.what + (it.u.amount ? ', ' + it.u.amount : '') : null },
-        h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')), it.u.amount ? h('span', null, cap(it.u.amount.replace(/^1 cloves$/, '1 clove'))) : null),
-      h('span', { class: 'amt' }, pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'with ' + covered(it.key) : cents(pr)) : null),
+        h('b', null, it.u.what.replace(/\/(?=\S)/g, '/\u200b')),
+        amount || cost ? h('span', null, amount, amount && cost ? ' ' : null,
+          cost ? h('span', { class: 'amt' }, amount ? h('i', null, '·\u00a0') : null, cost) : null) : null),
       it.move || it.pending ? h('button', { class: 'mini', type: 'button', disabled: busy || it.pending ? 'disabled' : null, onclick: it.move,
         'aria-label': it.buy ? 'Don’t need ' + it.u.what + (live ? ': take it off the shop' : ': count it at home') : 'Need ' + it.u.what + (live ? ': add it to the shop' : ': it’s not at home') }, busy ? '…' : it.buy ? 'Don’t need' : 'Need it') : h('span'));
   }
