@@ -628,6 +628,8 @@ function lateFill(last) {
 function fillWhen() { return 'at about ' + clock(nextFillCheck()); }
 // Where the week's shop is up to, in one sentence, with the one thing to tap: the top card on Dinners and on Shopping
 // (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
+function opensShort() { return S.week.opens.replace(/^\w+ (\d+) (\w{3}).*$/, '$1 $2'); }               // "Friday 15 January" -> "15 Jan"
+function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 'w') : 'next week'; }
 function shopStep() {
   var w = S.week, f = S.fill || {}, sa = S.slotAsk || {}, me = S.who;
   var o = ((S.orders && S.orders.list) || []).filter(function (x) { return String(x.order) === '1'; })[0];
@@ -635,6 +637,7 @@ function shopStep() {
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
   function book() { return btn('Book the slot', function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
   if (w.missed) return { text: 'This week’s shop wasn’t ordered. The next dinners are picked on Friday morning.', pill: ['Not ordered', ''] };
+  if (w.opens) return { text: 'The planner fills the other nights on ' + w.opens + ', with that week’s specials. Approve it from then.', pill: ['Opens ' + opensShort(), ''] };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { text: 'No dinners yet. The planner picks them on Friday morning, or tap Add on a night.' };
   if (o && o.state === 'delivered') return { text: 'Delivered.', pill: ['Delivered', 'ok'] };
   if (o && o.state === 'ordered') return { text: cap(o.detail || 'On its way') + '.', pill: ['Ordered', 'ok'] };
@@ -656,7 +659,7 @@ function approvePanel() {                             // one approval for the ho
   var w = S.week, st = shopStep();
   var picked = (S.next || []).filter(function (n) { return n.recipe; });
   return h('section', { class: 'panel approve', 'aria-label': 'This week’s shop' },
-    w.built || w.missed ? null : walkLine(),
+    w.built || w.missed || w.opens ? null : walkLine(),
     st.act ? h('div', { class: 'actions' }, st.act) : null,
     h('p', { class: 'fine' }, st.text, !w.built && !w.missed && w.ticks[S.who] ? [' ', h('button', { class: 'link inline', type: 'button',
       onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval')] : null),
@@ -702,10 +705,10 @@ function needCount(r) {
 function nightRow(n) {
   var r = n.recipe;
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Not planned';
-  var line2 = r ? [mins(r.minutes), mins(r.minutes) && r.value ? ' · ' : '', costLine(r)] : n.kind === 'planner' ? 'Chosen on Friday' : '';
+  var line2 = r ? [mins(r.minutes), mins(r.minutes) && r.value ? ' · ' : '', costLine(r)] : n.kind === 'planner' ? 'Chosen on ' + (S.week.opens ? opensShort() : 'Friday') : '';
   var nc = r && !n.locked ? needCount(r) : null, open = nc ? { at: 'need' } : null;
   var line3 = nc ? h('div', { class: 'line2' }, nc.buy + ' to buy · ' + nc.home + ' at home' + (checkedSet()[r.id] ? ' · checked' : '')) : null;
-  var blank = n.kind === 'empty' || n.kind === 'none';
+  var blank = n.kind === 'empty' || n.kind === 'none' || n.kind === 'planner';
   var action = n.locked ? null : h('button', { class: 'mini', type: 'button', onclick: function () { openSheet(n); },
     'aria-label': (n.kind === 'empty' ? 'Add a dinner for ' : 'Swap ') + n.label }, blank ? 'Add' : 'Swap');
   return [r && r.photo ? h('button', { class: 'nphoto', type: 'button', tabindex: '-1', 'aria-hidden': 'true',
@@ -1150,7 +1153,7 @@ function renderRecipes(app) {
   all = all.filter(function (r) { return !r.retired || onWeek[r.id]; });     // retired: gone from browsing unless it's on the week
   var SHELVES = [
     ['cheap', 'Good value this week', function (r) { return !onWeek[r.id] && good(r); }],
-    ['week', 'On next week', function (r) { return onWeek[r.id]; }],
+    ['week', 'On ' + weekWords(), function (r) { return onWeek[r.id]; }],
     ['quick', 'Quick: 20 minutes or less', function (r) { return r.minutes != null && r.minutes <= 20; }],
     ['chicken', 'Chicken', function (r) { return r.protein === 'chicken'; }],
     ['fish', 'Fish and seafood', function (r) { return r.protein === 'fish'; }],
@@ -1621,7 +1624,7 @@ function openRecipe(r, title, o) {
   if (!nights.length) nights = S.next || [];           // this week's shop is in, or gone: a pick is for the week after
   var onWeek = nights.filter(function (n) { return n.recipe && n.recipe.id === r.id; });
   if (nights.length) {
-    add(b, h('h2', null, onWeek.length ? 'On ' + onWeek.map(function (n) { return n.night; }).join(' and ') : 'Cook it next week'));
+    add(b, h('h2', null, onWeek.length ? 'On ' + onWeek.map(function (n) { return n.night; }).join(' and ') : 'Cook it ' + weekWords()));
     add(b, h('div', { class: 'rv-nights' }, nights.map(function (n) {
       var here = n.recipe && n.recipe.id === r.id;
       return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(here), title: n.dinner || 'Not planned',
@@ -1707,7 +1710,7 @@ function renderSheet() {
   var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
   if (!query && n.kind !== 'none') add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose('No dinner', n.night + ': no dinner.'); } },
     h('div', { class: 'title' }, 'No dinner this night')));
-  if (!query && !inWeek && n.kind !== 'planner') add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose('Planner picks', 'The planner will choose ' + n.label + '.'); } },
+  if (!query && (!inWeek || S.week.opens) && n.kind !== 'planner') add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose('Planner picks', 'The planner will choose ' + n.label + '.'); } },
     h('div', { class: 'title' }, 'Let the planner choose')));
 
   var taken = {};
