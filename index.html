@@ -1510,11 +1510,28 @@ document.getElementById('tabRecipes').addEventListener('click', function () { se
 
 // ---- the Recipes tab: every dinner, as a featured carousel and shelves to swipe; tap one to open it ----
 var rxQuery = '', rxShelf = null;
-function fit(r) { return (r.health || 0) + (r.price || 0) + (r.ease || 0); }
+// How well a dinner would go on a night (or this week, with no night), in dollars, less being better: what it adds to the shop, how
+// lately they had it, how like the other nights' it is, how long it takes on a weeknight, and how healthy. menu.py weighs the
+// planner's own picks the same way. (22 Dec 2026: "Suggested" was one fixed list, the same for every night of every week.)
+function suits(r, n) {
+  var ns = S.week.nights, late = n && /^(Friday|Saturday|Sunday)$/.test(n.night), s = costOf(r) == null ? 28 : costOf(r);
+  if (n && !ns.some(function (x) { return x.date === n.date; })) ns = S.next || [];
+  if (r.ago != null) s += r.ago < 6 ? 34 - 3 * r.ago : Math.max(0, 12 - r.ago) * 3;
+  ns.forEach(function (x) {
+    var o = x.recipe && (!n || x.date !== n.date) && S.recipes.filter(function (y) { return y.id === x.recipe.id; })[0];
+    if (!o || o === r) return;
+    var k = r.kitchen && o.kitchen === r.kitchen, f = r.form && o.form === r.form;
+    s += k && f ? 14 : k ? 5 : f ? 3 : 0;
+    if (o.protein === r.protein) s += 3;
+  });
+  if (!late) s += Math.max(0, (r.minutes || 30) - 35) * .3;
+  return s - 3 * (r.health || 0);
+}
+function hadIt(r) { return r.ago == null || r.ago > 8 ? '' : r.ago === 1 ? 'had last week' : 'had ' + r.ago + ' weeks ago'; }
 // a dinner that leaves part of a pack of meat or fish, with the week as it is (19 Dec 2026: no overbuying, nothing to
 // freeze): it's last in every list and never a pick or good value. Another dinner that uses the rest of the pack clears it.
 function overbuys(r) { return r.value && r.value.spare >= 2 ? 1 : 0; }
-function byFit(a, b) { return overbuys(a) - overbuys(b) || fit(b) - fit(a) || a.title.localeCompare(b.title); }
+function byFit(a, b) { return overbuys(a) - overbuys(b) || suits(a) - suits(b) || a.title.localeCompare(b.title); }
 function recipeCard(r, onWeek, size) {
   function none() { return h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner')); }
   var img = r.photo ? photo(r.photo, { sizes: size || '(min-width: 600px) 200px, 45vw', fail: function (i) { i.replaceWith(none()); } }) : none();
@@ -2102,17 +2119,25 @@ function renderSheet() {
   S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night; });
   var list = S.recipes.filter(function (r) {
     return !r.retired && r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
-      && (query || sortBy !== 'slow' || r.weekend);
+      && (query || sortBy !== 'slow' || r.weekend || r.minutes >= 40);
   });
   var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return costOf(r) == null ? 999 : costOf(r); },
-    healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return r.minutes || 0; },
-    fit: function (r) { return -((r.health || 0) + (r.price || 0) + (r.ease || 0)); } }[sortBy];
+    healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return suits(r, n); },
+    fit: function (r) { return suits(r, n); } }[sortBy];
   list.sort(function (a, b) { return overbuys(a) - overbuys(b) || key(a) - key(b) || a.title.localeCompare(b.title); });
+  if (!query && /^(fit|slow)$/.test(sortBy)) {           // not four pastas in a row, nor what's on the week already
+    var kinds = {}, left = list.filter(function (r) { return !taken[r.title]; }).map(function (r) { return [r, key(r) + 40 * overbuys(r)]; }), first = [];
+    while (left.length && first.length < 10) {
+      var best = left.reduce(function (a, b) { return b[1] + 6 * (kinds[b[0].kitchen] || 0) < a[1] + 6 * (kinds[a[0].kitchen] || 0) ? b : a; });
+      kinds[best[0].kitchen] = (kinds[best[0].kitchen] || 0) + 1; first.push(best[0]); left.splice(left.indexOf(best), 1);
+    }
+    list = first.concat(left.map(function (x) { return x[0]; }), list.filter(function (r) { return taken[r.title]; }));
+  }
   if (!list.length) add(body, h('p', { class: 'empty', style: 'padding:24px 16px' }, query ? 'No dinners match.' : 'None of these.'));
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
       r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px', fail: function (i) { i.style.visibility = 'hidden'; } }) : h('span', { class: 'thumb' }),
-      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] + ' already' : '']))),
+      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] + ' already' : hadIt(r)]))),
       h('span', { class: 'cost' }, costOf(r) != null ? costLine(r) : null)));
   });
   kept = {};
