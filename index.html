@@ -984,7 +984,9 @@ function lateFill(last) {
   var asked = new Date(last.when.replace(' ', 'T').replace(/T(\d):/, 'T0$1:')), due = nextFillCheck(asked).replace(' ', 'T');
   return Date.parse(S.now.slice(0, 16).replace(' ', 'T')) - Date.parse(due) > 45 * 6e4;
 }
-function fillWhen() { return homeOff() ? 'once the computer at home is open' : 'at about ' + clock(nextFillCheck()); }
+// It may be watching rather than looking in every half hour (MAC.md, Watching): then a tap is picked up within a minute. Not overnight.
+function watching() { var hr = there().getHours(), d = there().getDay(); return !!S.watching && !homeOff() && (d === 5 || d === 6 || d === 0) && hr >= 7 && hr <= 20; }
+function fillWhen() { return homeOff() ? 'once the computer at home is open' : watching() ? 'in the next few minutes' : 'at about ' + clock(nextFillCheck()); }
 function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 'w') : 'next week'; }
 // what stopped a fill, in words for whoever is holding the phone, not for the computer it runs on
 function plainly(d) {
@@ -1028,7 +1030,7 @@ function shopStep() {
     if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + look, also: paid, short: 'Check out',
       act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
-      : { icon: 'clock', title: 'Getting a delivery slot', text: 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
+      : { icon: 'clock', title: 'Getting a delivery slot', text: watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
     if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
       text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app within two hours.' + look,
@@ -1040,7 +1042,8 @@ function shopStep() {
   if (f.pending && w.ready) return f.last && f.last.status === 'filling' ? { icon: 'cart', title: 'Filling the trolley', text: 'Come back in about 15 minutes to check out.' }
     : homeOff() ? { icon: 'clock', tone: 'warn', title: 'Approved, but it can’t fill yet', text: wakeIt() + ' and the trolley fills within half an hour.', undo: takeBack }
     : lateFill(f.last) ? { icon: 'clock', tone: 'warn', title: 'The trolley hasn’t filled yet', text: 'It tries again ' + fillWhen() + '.', undo: takeBack }
-      : { icon: 'done', tone: 'ok', title: 'Approved', text: 'The trolley fills ' + fillWhen() + '. Come back after that to check out; you can still change things until then.', undo: takeBack };
+      : { icon: 'done', tone: 'ok', title: 'Approved', text: watching() ? 'The trolley starts filling in a minute or two. Come back in about 20 minutes to check out.'
+        : 'The trolley fills ' + fillWhen() + '. Come back after that to check out; you can still change things until then.', undo: takeBack };
   if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { icon: 'alert', tone: 'warn', title: 'The trolley isn’t full yet', text: plainly(f.last.detail), act: f.can ? fill('Try again') : null, undo: takeBack };
   if (w.ready) return { icon: 'done', tone: 'ok', title: 'Approved', text: f.can ? '' : 'The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, undo: takeBack };
   if (Object.keys(w.holds).length) return { icon: 'clock', title: w.status, text: '', act: w.ticks[me] ? null : btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
