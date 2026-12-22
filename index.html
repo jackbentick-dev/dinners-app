@@ -1280,7 +1280,7 @@ function renderShopping(app) {
     act(p, cap(v) + goesOn()).then(function () { var f = document.querySelector('#app form.add [name=item]'); if (!ok && f && !f.value) f.value = v; });
   } }, icon('plus'), input, h('button', { class: 'link', type: 'submit' }, 'Add')));
   if (asks.length) add(app, h('ul', { class: 'card list asks', 'aria-label': 'Added' }, asks.map(function (p) {
-    var when = /^done: .*next week/.test(p.status) ? 'On next week’s list' : /^needs/.test(p.status) ? 'With ' + S.names.p1 : 'Added by ' + p.who;
+    var when = /^done: .*next week/.test(p.status) ? 'On next week’s list' : /^needs/.test(p.status) ? 'With ' + S.names.p1 : p.held ? 'Asked for earlier' : 'Added by ' + p.who;
     return h('li', null, h('div', { class: 't' }, h('b', null, cap(p.what)), h('div', null, h('span', null, when))),
       /^needs/.test(p.status) ? null : h('button', { class: 'link', type: 'button', 'aria-label': 'Take ' + p.what + ' off',
         onclick: function () { act(call('addRequest', 'pantry', 'fine for ' + p.what), cap(p.what) + ' taken off the list.'); } }, 'Remove'));
