@@ -1157,11 +1157,11 @@ function dish(r, alt) {
 function tonightPanel(cooking) {
   var t = S.tonight, r = cooking ? t.recipe : null;
   var box = h('section', { class: 'card tonight', 'aria-label': cooking ? 'Tonight' : 'For tomorrow' });
-  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('p', { class: 'big' }, t.dinner), t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
+  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('p', { class: 'big' }, t.dinner), t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 && +S.now.slice(11, 13) + S.now.slice(14, 16) / 60 <= 18.5 - r.minutes / 60 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
     h('button', { class: 'btn primary', type: 'button', onclick: function () { openRecipe(r, t.dinner, { cook: true }); } }, 'Start cooking'))]);
   if (S.ahead && S.ahead.length) add(box, h('div', { class: 'todo' },
     h('b', null, cooking ? 'Before bed, for tomorrow’s ' + low(S.tomorrow.dinner) : S.tomorrow.dinner), h('ul', null, S.ahead.map(function (x) { return h('li', null, x); }))));
-  if (S.thaw) add(box, h('div', { class: 'todo' }, h('b', null, (cooking ? 'Before bed, for ' : 'For ') + S.thaw.night + '’s ' + low(S.thaw.dinner)),
+  if (S.thaw) add(box, h('div', { class: 'todo' }, h('b', null, cooking || (S.ahead && S.ahead.length) ? (cooking ? 'Before bed, for ' : 'For ') + S.thaw.night + '’s ' + low(S.thaw.dinner) : S.thaw.dinner),
     h('ul', null, h('li', null, 'Move the ' + S.thaw.meat + ' from the freezer to the fridge tonight. A big piece takes two nights to thaw.'))));
   return box;
 }
