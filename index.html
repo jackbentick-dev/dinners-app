@@ -1010,6 +1010,9 @@ function shopStep() {
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
   function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
+  // the day it opens, and the planner hasn't got there yet (it tries again at 10am, 2pm and 6pm): not "opens Friday", on that Friday
+  if (w.opens && Date.parse(w.start + 'T00:00:00Z') - Date.parse(S.today + 'T00:00:00Z') <= 3 * 864e5)
+    return { icon: 'clock', title: 'Nearly ready', text: 'The planner is still choosing the last of next week’s dinners. Come back in a few hours to approve it.' };
   if (w.opens) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.' };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { icon: 'calendar', title: 'No dinners yet', text: 'The planner picks them on Friday morning, or choose your own below.' };
   if (o && o.state === 'delivered') return { icon: 'done', tone: 'ok', title: 'Delivered', text: '' };
