@@ -201,10 +201,7 @@ form.add .btn { min-height: 46px; }
 /* tonight */
 .tonight .dish { display: block; width: calc(100% + 32px); margin: -16px -16px 14px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 13px 13px 0 0; background: var(--sunken); }
 .tonight .big { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; margin: 0; }
-.tonight table { border-collapse: collapse; width: 100%; margin: 12px 0 14px; font-size: 15px; }
-.tonight td { padding: 8px 0; border-top: 1px solid var(--rule); vertical-align: top; }
-.tonight td:nth-child(2) { text-align: right; color: var(--muted); padding-left: 12px; }
-.tonight .btn { width: 100%; }
+.tonight .btn { width: 100%; margin-top: 14px; }
 .tonight .ahead { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 15px; }
 .tonight .ahead b { font-weight: 600; }
 .tonight ul, .arrive { margin: 8px 0 0; padding-left: 18px; }
@@ -342,7 +339,6 @@ form.add .btn { min-height: 46px; }
 .rv-need li span:last-child { color: var(--muted); text-align: right; }
 .rv-sum { display: flex; justify-content: space-between; gap: 12px; padding: 4px 2px; margin: 0; }
 .rv-sum b { font-weight: 600; }
-.rv-walk { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 0; }
 /* the method: each step named, what goes in it in bold with how much, and the one you're up to marked */
 .rv-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
 .rv-steps li { counter-increment: s; position: relative; padding: 0 0 26px 46px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -630,84 +626,90 @@ function fillWhen() { return 'at about ' + clock(nextFillCheck()); }
 // (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
 function opensShort() { return S.week.opens.replace(/^\w+ (\d+) (\w{3}).*$/, '$1 $2'); }               // "Friday 15 January" -> "15 Jan"
 function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 'w') : 'next week'; }
+// what stopped a fill, in words for whoever is holding the phone, not for the computer it runs on
+function plainly(d) {
+  d = String(d || '');
+  if (/needs you: sign in/i.test(d)) return 'Coles has signed out on the computer at home. Once ' + (S.who === 'p1' ? 'you’ve' : S.names.p1 + ' has') + ' signed in there, tap Try again.';
+  if (/bot check|access denied/i.test(d)) return 'Coles stopped the trolley from filling. Try again a bit later.';
+  return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.');
+}
 function shopStep() {
   var w = S.week, f = S.fill || {}, sa = S.slotAsk || {}, me = S.who;
   var o = ((S.orders && S.orders.list) || []).filter(function (x) { return String(x.order) === '1'; })[0];
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
-  function book() { return btn('Book the slot', function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
+  function book(text) { return btn(text || 'Book the slot', function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
   if (w.missed) return { text: 'This week’s shop wasn’t ordered. The next dinners are picked on Friday morning.', pill: ['Not ordered', ''] };
   if (w.opens) return { text: 'The planner fills the other nights on ' + w.opens + ', with that week’s specials. Approve it from then.', pill: ['Opens ' + opensShort(), ''] };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { text: 'No dinners yet. The planner picks them on Friday morning, or tap Add on a night.' };
   if (o && o.state === 'delivered') return { text: 'Delivered.', pill: ['Delivered', 'ok'] };
   if (o && o.state === 'ordered') return { text: cap(o.detail || 'On its way') + '.', pill: ['Ordered', 'ok'] };
+  // she checked out, which the planner only sees when it next reads the Coles orders (Monday evening): until then she says so
+  // (22 Dec 2026: it went on asking her to check out, then to book the slot again, all weekend)
+  var said = ((S.shopping && S.shopping.edits) || {})['x:checked-out'];
+  function told(on) { return function () { act(call('setItem', 'x:checked-out', 'Checked out at Coles', on ? 0 : null), on ? 'Done. It arrives Monday morning.' : 'Back to checking out.'); }; }
+  if (!o && w.built && said && said.qty === 0) return { text: 'Ordered. It arrives Monday morning.', pill: ['Ordered', 'ok'], undo: ['I haven’t checked out yet', told(false)] };
+  var paid = w.built && !o ? ['I’ve checked out', told(true)] : null;
   if (o && o.state === 'cancelled') return { text: 'Cancelled at Coles. ' + cap(o.detail || ''), pill: ['Cancelled', 'warn'] };
   if (w.built) {
-    if (w.slot) return { text: w.slot + '. Check out by ' + clock(w.slotHold) + ': nothing’s ordered until you do.', pill: ['Slot held', 'ok'],
-      act: h('a', { class: 'btn primary', href: 'https://www.coles.com.au/', target: '_blank', rel: 'noopener' }, 'Open Coles') };
-    if (sa.pending) return { text: 'Booking a Monday morning slot ' + fillWhen() + '.', pill: ['Booking', ''] };
-    if (sa.last && sa.last.status === 'no slot') return { text: 'No slot booked' + (sa.last.detail ? ': ' + sa.last.detail : '') + '. Try again, or pick one at checkout.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
-    return { text: 'Change anything you like in the Coles app. When it’s right, book the slot, then check out within two hours.', act: sa.can ? book() : null, pill: ['In the trolley', 'ok'] };
+    if (w.slot) return { text: 'The trolley’s ready, for ' + w.slot + '. Check out in the Coles app by ' + clock(w.slotHold) + '.', pill: ['Ready', 'ok'], undo: paid,
+      act: h('a', { class: 'btn primary', href: 'https://www.coles.com.au/', target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
+    if (sa.pending) return { text: 'Getting a Monday morning slot. Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.', pill: ['Booking', ''] };
+    if (sa.last && sa.last.status === 'no slot') return { text: 'No Monday morning slot was free' + '. Try again, or pick one when you check out.', act: sa.can ? book('Try again') : null, undo: paid, pill: ['No slot', 'warn'] };
+    return { text: 'The trolley’s ready, but ' + (w.slotGone ? 'its Monday slot has run out' : 'it has no delivery slot yet') + '. Get one here, then check out in the Coles app within two hours.',
+      act: sa.can ? book(w.slotGone ? 'Get the slot back' : 'Get a slot') : null, undo: paid, pill: ['Ready', 'ok'] };
   }
-  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'Filling the trolley now.' : (lateFill(f.last) ? 'Approved, but the trolley hasn’t filled yet. It tries again ' : 'Approved. The trolley fills ') + fillWhen() + '.', pill: ['Filling', ''] };
-  if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { text: f.last.detail || 'The trolley isn’t full yet.', act: f.can ? fill('Try again') : null, pill: ['Not finished', 'warn'] };
+  if (f.pending && w.ready) return { text: f.last && f.last.status === 'filling' ? 'Filling the trolley now. Come back in about 15 minutes to check out.'
+    : lateFill(f.last) ? 'Approved, but the trolley hasn’t filled yet. It tries again ' + fillWhen() + '.' : 'Approved. The trolley fills ' + fillWhen() + '. Come back after that to check out; you can still change things until then.',
+    pill: f.last && f.last.status === 'filling' ? ['Filling', ''] : ['Approved', 'ok'] };
+  if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { text: plainly(f.last.detail) || 'The trolley isn’t full yet.', act: f.can ? fill('Try again') : null, pill: ['Not finished', 'warn'] };
   if (w.ready) return { text: f.can ? 'Approved.' : 'Approved. The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, pill: ['Approved', 'ok'] };
   var held = Object.keys(w.holds);
   return { text: held.length ? w.status + '.' : 'Nothing’s ordered until you check out.', act: w.ticks[me] ? null : btn('Approve and fill the trolley', approveAndFill) };
 }
+function sayLink(st) { return st.undo ? [' ', h('button', { class: 'link inline', type: 'button', onclick: st.undo[1] }, st.undo[0])] : null; }
 function approvePanel() {                             // one approval for the house (17 Dec 2026)
   var w = S.week, st = shopStep();
   var picked = (S.next || []).filter(function (n) { return n.recipe; });
+  if (st.text === 'Delivered.' && !picked.length) return null;           // the pill has said it
   return h('section', { class: 'panel approve', 'aria-label': 'This week’s shop' },
-    w.built || w.missed || w.opens ? null : walkLine(),
+    w.built || w.missed || w.opens ? null : listLine(),
     st.act ? h('div', { class: 'actions' }, st.act) : null,
-    h('p', { class: 'fine' }, st.text, !w.built && !w.missed && w.ticks[S.who] ? [' ', h('button', { class: 'link inline', type: 'button',
+    h('p', { class: 'fine' }, st.text, sayLink(st), !w.built && !w.missed && w.ticks[S.who] ? [' ', h('button', { class: 'link inline', type: 'button',
       onclick: function () { act(call('setApproval', false), 'Approval taken back.'); } }, 'Take back the approval')] : null),
     picked.length ? h('p', { class: 'fine' }, 'Picked for next week: ' + picked.map(function (n) { return n.night.slice(0, 3) + ' ' + n.dinner; }).join(', ') + '.') : null);
 }
 
-// Going through the week's dinners, one recipe after another, saying what’s at home (17 Dec 2026: the toggles in
-// a recipe are the main thing). Checked is a reading aid on this phone only: a dinner is checked once you leave it with
-// Next or Done, or tap one of its toggles. Approving never waits on it.
-function walkList() {
-  return S.week && S.week.start ? S.week.nights.filter(function (n) { return n.recipe && !n.locked && n.recipe.value; }) : [];
+// What the week's shop comes to and how many things are in it: the same sums as the Shopping tab (22 Dec 2026: the button
+// that fills a $400 trolley sat under "5 dinners, about $136")
+function lineOff(l) { return !!l.key && flips[l.key] === true; }          // Don't need, tapped a moment ago
+function planOf(l) { var e = (S.shopping.edits || {})[l.ref]; return l.off ? 0 : l.plan != null && e && e.qty != null ? l.plan : l.qty; }
+function buyQty(l) { var e = (S.shopping.edits || {})[l.ref]; return lineOff(l) ? 0 : e && e.qty != null ? e.qty : planOf(l); }
+function lineCost(l) {                                 // taken off or not added: not in the trolley, so not in the total
+  if (l.paid == null && /^(removed|missed)$/.test(l.status)) return 0;
+  return l.paid != null ? l.paid : l.each != null ? l.each * buyQty(l) : null;
 }
-function checkedKey() { return 'checked:' + ((S.week && S.week.start) || ''); }
-function checkedSet() { try { return JSON.parse(localStorage.getItem(checkedKey()) || '{}') || {}; } catch (e) { return {}; } }
-function markChecked(id) {
-  var s = checkedSet();
-  if (s[id] || !walkList().some(function (n) { return n.recipe.id === id; })) return;
-  s[id] = 1; checkedNew = true;
-  try { localStorage.setItem(checkedKey(), JSON.stringify(s)); } catch (e) { /* private browsing: it just isn't kept */ }
+function sumCost(ls) { return ls.reduce(function (t, l) { var c = lineCost(l); return c == null ? t : t + c; }, 0); }
+function shopParts() {
+  var sh = S.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
+  var p = { lines: sh.dinners || [], other: sh.other || [], regs: sh.regulars.concat(off.filter(function (r) { return buyQty(r) > 0; })),     // a regular added this week joins the order
+            spare: off.filter(function (r) { return buyQty(r) === 0; }) };
+  p.dinnersCost = sumCost(p.lines) * sh.discount; p.regsCost = sumCost(p.regs); p.otherCost = sumCost(p.other);
+  p.total = p.dinnersCost + p.regsCost + p.otherCost;
+  p.count = p.lines.concat(p.regs, p.other).filter(function (l) { return buyQty(l) > 0; }).length;
+  return p;
 }
-var checkedNew = false;                              // the page behind the recipe redraws its counts on the way out
-function walk(i) { var n = walkList()[i]; if (n) openRecipe(n.recipe, n.dinner, { at: 'need', walk: i }); }
-function walkLine() {
-  var ds = walkList();
-  if (!ds.length) return null;
-  var done = checkedSet(), n = ds.filter(function (x) { return done[x.recipe.id]; }).length;
-  var next = ds.filter(function (x) { return !done[x.recipe.id]; })[0];
-  return h('button', { class: 'nav', type: 'button', onclick: function () { walk(next ? ds.indexOf(next) : 0); } },
-    h('b', null, 'Check what’s at home'), h('span', { class: 'v' }, n === ds.length ? 'All checked' : n + ' of ' + ds.length), icon('next'));
-}
-// what a dinner's lists hold: the same two lists its recipe shows (needItems), counted
-function useOf(r) {
-  var c = S.cards[r.id] && cardNow(r.id, S.cards[r.id]);
-  return c && c.use && c.use.length ? c.use : ((r.value && r.value.keys) || []).filter(function (k) { return k !== 'water' && k !== 'salt'; })
-    .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; });
-}
-function needCount(r) {
-  if (!r || !r.value || !r.value.buys) return null;
-  var items = needItems(r, useOf(r), goneFrom(r.id));
-  return { buy: items.filter(function (i) { return i.buy; }).length, home: items.filter(function (i) { return !i.buy; }).length };
+function listLine() {                                 // on Dinners: the whole shop, one tap away, before the button that approves it
+  if (!S.shopping || !S.shopping.dinners || !S.shopping.dinners.length) return null;
+  return h('button', { class: 'nav', type: 'button', onclick: function () { setTab('shopping'); } },
+    h('b', null, 'Check the shopping list'), h('span', { class: 'v' }, 'about ' + whole(shopParts().total)), icon('next'));
 }
 
 function nightRow(n) {
   var r = n.recipe;
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Not planned';
   var line2 = r ? [mins(r.minutes), mins(r.minutes) && r.value ? ' · ' : '', costLine(r)] : n.kind === 'planner' ? 'Chosen on ' + (S.week.opens ? opensShort() : 'Friday') : '';
-  var nc = r && !n.locked ? needCount(r) : null, open = nc ? { at: 'need' } : null;
-  var line3 = nc ? h('div', { class: 'line2' }, nc.buy + ' to buy · ' + nc.home + ' at home' + (checkedSet()[r.id] ? ' · checked' : '')) : null;
+  var open = r && S.week.built ? { cook: true } : null;     // the shop's in: the recipe opens to cook from
   var blank = n.kind === 'empty' || n.kind === 'none' || n.kind === 'planner';
   var action = n.locked ? null : h('button', { class: 'mini', type: 'button', onclick: function () { openSheet(n); },
     'aria-label': (n.kind === 'empty' ? 'Add a dinner for ' : 'Swap ') + n.label }, blank ? 'Add' : 'Swap');
@@ -718,7 +720,7 @@ function nightRow(n) {
       h('div', { class: 'day' }, h('span', null, n.night.slice(0, 3)), h('b', null, String(+n.date.split('-')[2]))),
       h('button', { class: 'what', type: 'button', disabled: !r, 'aria-haspopup': r ? 'dialog' : null,
         onclick: function () { openRecipe(r, n.dinner, open); } },
-        h('div', { class: 'title' + (r ? '' : ' quiet') }, title), line2 ? h('div', { class: 'line2' }, line2) : null, line3),
+        h('div', { class: 'title' + (r ? '' : ' quiet') }, title), line2 ? h('div', { class: 'line2' }, line2) : null),
       action)];
 }
 
@@ -772,19 +774,15 @@ function dish(r, alt) {
   return photo(r.photo, { cls: 'dish', alt: alt, sizes: '(min-width: 600px) 560px, 100vw', fail: function (img) { img.remove(); } });
 }
 
-// From 2pm the screen opens on tonight's dinner: the cook card, open, with tomorrow's do-ahead underneath.
+// From 2pm the screen opens on tonight's dinner and the button to cook it, with tomorrow's do-ahead underneath.
 function tonightPanel(cooking) {
-  var t = S.tonight, r = cooking ? t.recipe : null, c = r ? S.cards[r.id] : null;
+  var t = S.tonight, r = cooking ? t.recipe : null;
   var box = h('section', { class: 'panel tonight', 'aria-label': cooking ? 'Tonight' : 'For tomorrow' });
   if (r) {
     add(box, dish(r, t.dinner));
     add(box, h('p', { class: 'big' }, t.dinner));
     add(box, h('p', { class: 'sub' }, joinDots([mins(r.minutes), r.source])));
-    if (c && c.use.length) add(box, h('table', null, h('tbody', null, c.use.map(function (u) {
-      return h('tr', null, h('td', null, u.what), h('td', null, u.amount));
-    }))));
-    else add(box, h('div', { style: 'height:14px' }));
-    add(box, h('button', { class: 'btn primary', type: 'button', onclick: function () { openRecipe(r, t.dinner); } }, 'Start cooking'));
+    add(box, h('button', { class: 'btn primary', type: 'button', onclick: function () { openRecipe(r, t.dinner, { cook: true }); } }, 'Start cooking'));
   }
   if (S.ahead && S.ahead.length) add(box, h('div', { class: cooking ? 'ahead' : '' },
     cooking ? h('b', null, 'Before bed, for tomorrow’s ' + S.tomorrow.dinner.charAt(0).toLowerCase() + S.tomorrow.dinner.slice(1)) : h('p', { class: 'big' }, S.tomorrow.dinner),
@@ -840,21 +838,11 @@ function renderShopping(app) {
   if (offline) add(app, h('p', { class: 'offline', role: 'status' }, offline + ' This is the list as of ' + readAt() + '; changes need signal.'));
   if (!sh) { if (S.brands) add(app, brandsPanel()); return; }
 
-  var E = sh.edits || {};
-  function planned(l) { return l.off ? 0 : l.plan != null && E[l.ref] && E[l.ref].qty != null ? l.plan : l.qty; }
-  function qtyOf(l) { var e = E[l.ref]; return e && e.qty != null ? e.qty : planned(l); }
-  var lines = (sh.dinners || []).slice().sort(function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); }), other = sh.other;
-  var off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
-  var regs = sh.regulars.concat(off.filter(function (r) { return qtyOf(r) > 0; }));          // a regular added this week joins the order
-  var spare = off.filter(function (r) { return qtyOf(r) === 0; });
+  var P = shopParts(), E = sh.edits || {}, planned = planOf, qtyOf = buyQty, cost = lineCost, sum = sumCost;
+  var lines = P.lines.slice().sort(function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); }), other = P.other, regs = P.regs, spare = P.spare;
   var all = lines.concat(regs, other), states = {};
   all.forEach(function (l) { states[l.status] = 1; });
   var mixed = Object.keys(states).length > 1;        // one status for everything is said once, at the top
-  function cost(l) {                                 // taken off or not added: not in the trolley, so not in the total
-    if (l.paid == null && /^(removed|missed)$/.test(l.status)) return 0;
-    return l.paid != null ? l.paid : l.each != null ? l.each * qtyOf(l) : null;
-  }
-  function sum(ls) { return ls.reduce(function (t, l) { var c = cost(l); return c == null ? t : t + c; }, 0); }
   function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
   function price(l, howMany) {
     var c = cost(l);
@@ -883,7 +871,7 @@ function renderShopping(app) {
     if (gone && fixed(l) && /^(trolley|waiting|later)$/.test(l.status)) changed = 'not needed: take it out in the Coles app';
     return h('li', { class: gone && !l.off ? 'gone' : null }, productPhoto(l.pic || l.ref), h('div', { class: 't' }, h('b', null, title), h('span', null, cap(joinDots([sub, changed])))), right);
   }
-  var dinnersCost = sum(lines) * sh.discount, regsCost = sum(regs), otherCost = sum(other);
+  var dinnersCost = P.dinnersCost, regsCost = P.regsCost, otherCost = P.otherCost;
   var buying = function (ls) { return ls.filter(function (l) { return qtyOf(l) > 0; }).length; };
 
   // the total, where the shop is up to, and the one thing to tap
@@ -891,11 +879,11 @@ function renderShopping(app) {
   var apps = S.orders.list.filter(function (o) { return String(o.order) !== '1'; });      // ordered in the Coles app, read by the Mac
   add(app, h('section', { class: 'panel', 'aria-label': 'This week’s shop' },
     h('p', { class: 'total' }, big),
-    h('dl', { class: 'ledger' }, [['Dinners', lines, dinnersCost], ['Regulars', regs, regsCost], ['Other', other, otherCost]].map(function (x) {
+    h('dl', { class: 'ledger' }, [['Dinners', lines, dinnersCost], ['The usual', regs, regsCost], ['Other', other, otherCost]].map(function (x) {
       return x[1].length ? h('div', null, h('dt', null, x[0]), h('dd', null, whole(x[2]))) : null;
     })),
     st.act ? h('div', { class: 'actions' }, st.act) : null,
-    h('p', { class: 'fine' }, st.text),
+    h('p', { class: 'fine' }, st.text, sayLink(st)),
     apps.length ? h('ul', { class: 'rows' }, apps.map(function (o) {
       return h('li', null, h('div', { class: 't' }, h('b', null, o.label), h('span', null, joinDots([o.detail, o.total != null ? money(o.total) : '']))),
         h('span', { class: 'pill' }, cap(o.state)));
@@ -921,46 +909,52 @@ function renderShopping(app) {
     if (d.low) t += ', the lowest since ' + day(d.since);
     return t;
   }
-  // a dinner's line: what it is and its price; whether it's needed is said in the dinner's own lists (17 Dec 2026)
-  function dinnerRow(l, title, prod) {
-    var q = qtyOf(l), gone = q === 0, right;
-    if (/^(removed|missed)$/.test(l.status) && l.paid == null) right = shopPill(l.status);
-    else if (gone) right = h('span', { class: 'p off' }, fixed(l) && /^(trolley|waiting|later)$/.test(l.status) ? 'Not needed' : 'Not buying');
-    else right = [price(l, q > 1 ? q + ' for ' : ''), mixed && fixed(l) ? shopPill(l.status) : null];
-    // which nights it's for; tapping the line opens the first of them at its lists, where Don't need is
-    var ns = l.for.map(function (t) { return walkList().filter(function (x) { return x.recipe.title === t || x.dinner === t; })[0]; }).filter(Boolean);
-    var n = ns[0], r = n ? n.recipe : S.recipes.filter(function (x) { return x.title === l.for[0]; })[0];
-    var note = gone && fixed(l) && /^(trolley|waiting|later)$/.test(l.status) ? 'take it out in the Coles app' : '';
-    var text = h('div', { class: 't' }, h('b', null, title), h('span', { class: 'one' }, joinDots([dealNote(l.deal), note, prod])));
-    return h('li', { class: gone ? 'gone' : null },
-      r ? h('button', { class: 'rowbtn', type: 'button', 'aria-label': title + ', for ' + l.for.join(' and ') + '. Open to say if it’s at home',
-        onclick: function () { openRecipe(r, n ? n.dinner : l.for[0], n ? { at: 'need', walk: walkList().indexOf(n) } : { at: 'need' }); } },
-        productPhoto(l.pic || l.ref), text, h('div', { class: 'end' }, right, h('span', { class: 'nights-for' }, ns.map(function (x) { return x.night.slice(0, 3); }).join(', '))), icon('next', true))
-        : [productPhoto(l.pic || l.ref), text, h('div', { class: 'end' }, right)]);
+  // a dinner's line, as its recipe has it: what it is, how much of it, its price, the nights it's for, and Don't need
+  // (22 Dec 2026: checking what's at home meant opening five recipes, and answering for the onions in each)
+  function nightsFor(titles) {
+    return S.week.nights.filter(function (n) { return n.recipe && titles.indexOf(n.dinner) >= 0; }).map(function (n) { return n.night.slice(0, 3); }).join(', ');
   }
-  var dinRows = lines.map(function (l) {
-    var prod = l.name ? cap(l.name) + (l.size && l.name.indexOf(l.size) < 0 && !/^approx/.test(l.size) ? ', ' + l.size : '') : l.size || '';
-    return dinnerRow(l, nameOf(l.key), prod);
-  });
-  add(app, h('section', { class: 'panel', 'aria-labelledby': 'sdH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'sdH' }, 'For the dinners'), h('span', { class: 'meta' }, buying(lines) + (buying(lines) === 1 ? ' product' : ' products'))),
+  function dinnerRow(l) {
+    var q = qtyOf(l), gone = q === 0, title = nameOf(l.key), c = cost(l), inShop = /^(trolley|waiting|later)$/.test(l.status);
+    var right = /^(removed|missed)$/.test(l.status) && l.paid == null ? shopPill(l.status)
+      : gone && inShop ? h('span', { class: 'p off' }, 'Not needed')
+      : fixed(l) ? (mixed ? shopPill(l.status) : h('span'))
+      : h('button', { class: 'mini', type: 'button', 'aria-label': (gone ? 'Need ' : 'Don’t need ') + title, onclick: function () {
+          dontNeed(l, l.key, title, !gone, [], false, (S.athome || {})[l.key] === 'have', title); } }, gone ? 'Need it' : 'Don’t need');
+    var size = l.size && !/^approx/.test(l.size) ? l.size : '';
+    return h('li', { class: gone ? 'gone' : null }, productPhoto(l.pic || l.ref), h('div', { class: 'w' }, h('b', null, title),
+      h('span', null, joinDots([q > 1 ? (size && !/^1 /.test(size) ? q + ' × ' + size : 'buy ' + q) : size, c == null ? 'no price yet' : gone ? '' : money(c) + (l.paid != null ? ' paid' : ''), nightsFor(l.for), dealNote(l.deal), gone && inShop ? 'take it out in the Coles app' : '']))), right);
+  }
+  var toBuy = lines.filter(function (l) { return !lineOff(l); }), changing = toBuy.some(function (l) { return !fixed(l); });
+  // what might be in the cupboard first; meat, fish and fresh food are nearly always bought, so they fold away
+  var maybe = changing ? toBuy.filter(function (l) { return l.keeps; }) : toBuy, fresh = changing ? toBuy.filter(function (l) { return !l.keeps; }) : [];
+  var asked = {};
+  S.pantry.forEach(function (p) { asked[p.what.toLowerCase()] = 1; });
+  function homeRow(k, id, titles, go) {
+    var title = nameOf(k);
+    return h('li', null, productPhoto(id), h('div', { class: 'w' }, h('b', null, title), h('span', null, nightsFor(titles))),
+      h('button', { class: 'mini', type: 'button', disabled: flips[k] === true ? 'disabled' : null, 'aria-label': 'Need ' + title, onclick: go }, 'Need it'));
+  }
+  var athome = !changing ? [] : lines.filter(lineOff).map(function (l) { return homeRow(l.key, l.pic || l.ref, l.for, null); })
+    .concat((sh.used || []).filter(function (u) { return flips[u.key] !== false && !lines.some(function (l) { return l.key === u.key; }); }).map(function (u) {
+      return homeRow(u.key, u.id, u.for, function () { needAct(u.key, call('setHome', u.key, 'gone'), nameOf(u.key) + ' goes on the shop.', false); }); }))
+    .concat((sh.staples || []).filter(function (u) { return flips[u.key] !== false && !asked[nameOf(u.key).toLowerCase()]; }).map(function (u) {
+      return homeRow(u.key, u.id, u.for, function () { needAct(u.key, call('addRequest', 'pantry', nameOf(u.key)), nameOf(u.key) + goesOn(), false); }); }));
+  function fold(title, rows) {
+    return rows.length ? h('details', { class: 'more' }, h('summary', null, title + ' (' + rows.length + ')', icon('next', true)), h('ul', { class: 'rows rv-move' }, rows)) : null;
+  }
+  var dinners = h('section', { class: 'panel', 'aria-labelledby': 'sdH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'sdH' }, changing ? 'Got any of these at home?' : 'For the dinners'), changing ? null : h('span', { class: 'meta' }, buying(lines) + (buying(lines) === 1 ? ' product' : ' products'))),
     sh.dinners == null ? h('p', { class: 'empty' }, 'The list arrives with the next planner run.')
-      : dinRows.length ? h('ul', { class: 'rows' }, dinRows) : h('p', { class: 'empty' }, 'Nothing to buy for the dinners: it’s all at home.')));
+      : maybe.length ? h('ul', { class: 'rows rv-move' }, maybe.map(dinnerRow)) : h('p', { class: 'empty' }, fresh.length ? 'Nothing left to check.' : 'Nothing to buy for the dinners: it’s all at home.'),
+    fold('Fresh food, meat and fish', fresh.map(dinnerRow)), fold('At home already', athome));
 
-  // regulars: those on this order, then the rest, any of which can be added
-  add(app, h('section', { class: 'panel', 'aria-labelledby': 'srH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'srH' }, 'Regulars'), h('span', { class: 'meta' }, buying(regs) + (buying(regs) === 1 ? ' item' : ' items'))),
-    regs.length ? h('ul', { class: 'rows' }, regs.map(function (r) { return itemRow(r, r.name, r.off ? 'added this week' : r.why); }))
-      : h('p', { class: 'empty' }, 'No regulars due on this order.'),
-    spare.length ? h('details', { class: 'more' }, h('summary', null, 'Other regulars (' + spare.length + ')', icon('next', true)),
-      h('ul', { class: 'rows' }, spare.map(function (r) { return itemRow(r, r.name, r.why); }))) : null));
-
-  // anything else on the order, what's been asked for, and a box to add more
+  // a box to add more, first (it was under fifty rows), with what's been asked for so far
   var gotNames = other.map(function (r) { return r.name.toLowerCase(); });
   var asks = S.pantry.filter(function (p) { return !/^done/.test(p.status) || gotNames.indexOf(p.what.toLowerCase()) < 0; });
   var input = h('input', { class: 'field', name: 'item', placeholder: 'Bananas, bin bags…', 'aria-label': 'Something to add to the order', autocomplete: 'off', maxlength: '200' });
   add(app, h('section', { class: 'panel', 'aria-labelledby': 'soH' },
-    h('div', { class: 'ph' }, h('h2', { id: 'soH' }, 'Also on the order')),
+    h('div', { class: 'ph' }, h('h2', { id: 'soH' }, w.built ? 'Anything for next week?' : 'Need anything else?')),
     other.length || asks.length ? h('ul', { class: 'rows' }, other.map(function (r) { return itemRow(r, cap(r.name), r.why); }).concat(asks.map(function (p) {
       return h('li', null, h('div', { class: 't' }, h('b', null, cap(p.what)), h('span', null, 'Added by ' + p.who)),
         h('div', { class: 'end' }, statusPill(p.status), /^needs/.test(p.status) ? null : h('button', { class: 'link', type: 'button', 'aria-label': 'Take ' + p.what + ' off',
@@ -973,6 +967,16 @@ function renderShopping(app) {
       var p = call('addRequest', 'pantry', v), ok = false; p.then(function () { ok = true; }, function () { /* act says why */ });
       act(p, cap(v) + goesOn()).then(function () { var f = document.querySelector('#app form.add [name=item]'); if (!ok && f && !f.value) f.value = v; });
     } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Add'))));
+
+  add(app, dinners);
+
+  // regulars: those on this order, then the rest, any of which can be added
+  add(app, h('section', { class: 'panel', 'aria-labelledby': 'srH' },
+    h('div', { class: 'ph' }, h('h2', { id: 'srH' }, 'The usual'), h('span', { class: 'meta' }, buying(regs) + (buying(regs) === 1 ? ' item' : ' items'))),
+    regs.length ? h('ul', { class: 'rows' }, regs.map(function (r) { return itemRow(r, r.name, r.off ? 'added this week' : r.why.replace(/^overdue: /i, '')); }))
+      : h('p', { class: 'empty' }, 'Nothing due this week.'),
+    spare.length ? h('details', { class: 'more' }, h('summary', null, 'Not due yet (' + spare.length + ')', icon('next', true)),
+      h('ul', { class: 'rows' }, spare.map(function (r) { return itemRow(r, r.name, r.why); }))) : null));
 
   function day(iso) { var d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); }
   if (S.brands) add(app, brandsPanel());
@@ -1260,9 +1264,8 @@ function onShopWeek(r) {
 // arrives with the exact figures a moment later; if the call fails it goes back
 var flips = {};
 function needAct(id, p, msg, home) {
-  if (rvNow) markChecked(rvNow.id);
-  flips[id] = home; refreshNeed(); toast(msg);
-  act(p, null).then(function () { delete flips[id]; refreshNeed(); });
+  flips[id] = home; refreshNeed(); if (!reading) render(); toast(msg);
+  act(p, null).then(function () { delete flips[id]; if (reading) refreshNeed(); else render(); });
 }
 function needItems(r, use, gone) {
   var sh = S.shopping, live = onShopWeek(r);
@@ -1369,7 +1372,6 @@ function dontNeed(L, k, label, off, others, inTrolley, saidHave, say) {
   var msg = off ? (say || label) + ' is off the shop and counted at home' + (others.length ? ' (it was for ' + others.join(' and ') + ' too)' : '')
       + (inTrolley ? '. It’s in the trolley: take it out in the Coles app.' : '.') : (say || label) + ' is back on the shop.';
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
-  if (rvNow) markChecked(rvNow.id);
   if (inTrolley || !k || !off) setQty(L, label, off ? 0 : null);
   if (k && (off || saidHave)) needAct(k, call('setHome', k, off ? 'have' : 'gone'), msg, off); else toast(msg);
 }
@@ -1382,7 +1384,7 @@ function fillNeed(nb, r, c) {
     .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; });
   if (!use.length) return;
   var cur = !onShopWeek(r) && isCur(r);
-  if (!onShopWeek(r) && !cur && (!r.value || !r.value.buys) && c.use.length) {      // no costing: as cooked
+  if (((rvNow && rvNow.cook) || (!onShopWeek(r) && !cur && (!r.value || !r.value.buys))) && c.use.length) {      // cooking, or no costing: just the list
     add(nb, h('div', { class: 'rv-list' }, h('h3', null, 'You’ll need'), h('ul', { class: 'rv-need' }, c.use.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
     return;
   }
@@ -1583,7 +1585,7 @@ function openRecipe(r, title, o) {
     call('getRecipe', r.id).then(function (got) {
       if (!got) return;
       S.cards[want] = S.cards[want] || got;            // a change saved meanwhile brought a newer one
-      if (reading === want) { var y = document.getElementById('recipe').scrollTop; openRecipe(r, title, { walk: o.walk }); document.getElementById('recipe').scrollTop = y; }
+      if (reading === want) { var y = document.getElementById('recipe').scrollTop; openRecipe(r, title, { cook: o.cook }); document.getElementById('recipe').scrollTop = y; }
     }).catch(function () { /* offline: the card shows what it has */ });
   }
   var el = document.getElementById('recipe'); el.textContent = '';
@@ -1596,21 +1598,11 @@ function openRecipe(r, title, o) {
     fail: function (img) { img.remove(); } }));
   var b = h('div', { class: 'rv-body' });
   add(b, h('h1', { id: 'rvTitle' }, title));
-  add(b, h('p', { class: 'rv-meta' }, r.value ? [costPanel(r), ' · '] : null, joinDots([mins(r.minutes), r.source])));
-  rvNow = { id: r.id, r: r, c: c };
+  add(b, h('p', { class: 'rv-meta' }, r.value && !o.cook ? [costPanel(r), ' · '] : null, joinDots([mins(r.minutes), r.source])));
+  rvNow = { id: r.id, r: r, c: c, cook: !!o.cook };
   var nb = h('div', { id: 'rvNeed' });
   add(b, nb);
   fillNeed(nb, r, c);
-  if (o.walk != null) {
-    var ds = walkList(), wi = o.walk, nx = ds[wi + 1];
-    add(b, h('div', { class: 'rv-walk' },
-      h('span', { class: 'rv-note', style: 'margin:0' }, 'Dinner ' + (wi + 1) + ' of ' + ds.length),
-      h('button', { class: 'btn primary', type: 'button', onclick: function () {
-        markChecked(r.id);
-        if (nx) walk(wi + 1);
-        else { history.back(); toast('All ' + ds.length + ' dinners checked.'); }
-      } }, nx ? 'Next: ' + nx.night : 'Done')));
-  }
   if (c.loading) add(b, h('p', { class: 'rv-note' }, 'Loading the rest of the recipe…'));
   add(b, h('h2', null, 'Method'));
   if (c.loading) { /* waiting */ }
@@ -1664,7 +1656,6 @@ function costPanel(r) {                              // the price under the titl
 function closeRecipe() {
   document.body.classList.remove('editing');
   rvNow = null;
-  if (checkedNew && S) { checkedNew = false; var y = window.scrollY; render(); window.scrollTo(0, y); }
   reading = null;
   document.body.classList.remove('reading');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {   // leave the way it came in: back out to the right
@@ -1678,7 +1669,7 @@ document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || !r
 document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
 
 // ---- swap sheet ----
-var SORTS = [['fit', 'Best fit'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
+var SORTS = [['fit', 'Suggested'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
 function openSheet(n) {
   sheetFor = n; query = ''; sortBy = (n.night === 'Sunday' || n.night === 'Saturday' || n.night === 'Friday') ? 'slow' : 'fit';
   document.getElementById('search').value = '';
