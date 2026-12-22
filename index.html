@@ -369,8 +369,11 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .2s ease, transform .3s var(--ease), visibility 0s; }
 .docked .toast { bottom: calc(var(--tabs) + 78px + env(safe-area-inset-bottom)); }
 .reading .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
-.saving { position: fixed; z-index: 41; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); padding: 6px 12px; border-radius: 14px; background: var(--toast); color: var(--on-toast); font-size: .8125rem; font-weight: 500; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
+.saving { position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabs) + 14px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 14px; border-radius: 17px; background: var(--toast); color: var(--on-toast); font-size: .875rem; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
 .saving.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
+.toast.on + .saving { opacity: 0; }
+.docked .saving { bottom: calc(var(--tabs) + 78px + env(safe-area-inset-bottom)); }
+.reading .saving { bottom: calc(16px + env(safe-area-inset-bottom)); }
 
 /* ---- the recipe: a full screen to cook from, pushed in from the right ---- */
 .recipe { position: fixed; z-index: 30; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--ground); transform: translateX(100%); visibility: hidden; transition: transform .4s var(--ease), visibility 0s .4s; will-change: transform; }
@@ -499,7 +502,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
   .edit { left: 220px; }
   .rv-wrap { padding-top: 60px; }
   .rv-hero { width: calc(100% - 32px); margin: 0 16px; aspect-ratio: 2 / 1; border-radius: 16px; }
-  .toast { left: calc(50% + 110px); }
+  .toast, .saving { left: calc(50% + 110px); }
 }
 @media (max-width: 349px) { .actions.two { grid-template-columns: 1fr; } .ln { column-gap: 10px; padding-right: 12px; } .days { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; transition-delay: 0s !important; } .recipe { transform: none; opacity: 0; } .reading .recipe { opacity: 1; } }
@@ -537,8 +540,8 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 <div class="recipe" id="recipe" role="dialog" aria-modal="true" aria-labelledby="rvTitle" tabindex="-1"></div>
 <div class="scrim top" id="editScrim"></div>
 <form class="edit" id="edit" role="dialog" aria-modal="true" aria-labelledby="editTitle" tabindex="-1" autocomplete="off"></form>
-<div class="saving" id="saving" role="status">Saving…</div>
 <div class="toast" id="toast" role="status"></div>
+<div class="saving" id="saving" role="status"></div>
 
 <script>
 var TOKEN = '__TOKEN__';
@@ -551,9 +554,22 @@ var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#sw
 var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#brands' ? 'brands' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
+// saves of one thing go one at a time, in the order they were made, so a late one never undoes a newer one
+var lanes = {};
 function call(fn) {
-  var args = Array.prototype.slice.call(arguments, 1);
-  if (API) return apiCall(fn, args);
+  var args = Array.prototype.slice.call(arguments, 1), x = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: fn, args: args, at: Date.now() };
+  if (/^get/.test(fn)) return API ? post(x) : google_(fn, args);
+  if (API) outbox(x, true);
+  return inLane(x);
+}
+function inLane(x) {
+  var go = function () { return API ? post(x) : google_(x.fn, x.args); }, idle = function () {}, a = x.args;
+  var lane = /^set(Item|Home|Brand|Recipe)$/.test(x.fn) ? x.fn + ' ' + a[0] : x.fn === 'addRequest' ? 'ask ' + String(a[1]).replace(/^fine for /i, '').toLowerCase() : 'week';
+  var p = lanes[lane] ? lanes[lane].then(go) : go();
+  lanes[lane] = p.then(idle, idle);
+  return p;
+}
+function google_(fn, args) {
   if (!window.google) return Promise.reject(new Error('Open your own Dinners link once on this phone to set up the app.'));
   return new Promise(function (res, rej) {
     var r = google.script.run.withSuccessHandler(res).withFailureHandler(function (e) { rej(e && e.message ? e : new Error(String(e))); });
@@ -562,18 +578,60 @@ function call(fn) {
 }
 
 // The home-screen app talks to the same Apps Script as a JSON API. A text/plain POST needs no CORS preflight.
-function apiCall(fn, args) {
-  var url = 'https://script.google.com/macros/s/' + API.s + '/exec';
-  var req = fn === 'getState' ? fetch(url + '?fn=getState&k=' + encodeURIComponent(API.k), { cache: 'no-store' })
-    : fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: fn, args: args }), keepalive: true });   // it still goes if the app is closed straight after
-  var far = function () { throw new Error(navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.'); };
-  return req.then(function (r) { return r.json().catch(far); }, far).then(function (j) {
-    if (j.error) throw new Error(j.error);
-    offline = false;
-    if (fn !== 'getRecipe' && fn !== 'getPhotos')        // only the week is kept for opening offline, never a recipe or the photos
-      try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
-    return j.state;
+// A phone's connection can die one way: the planner does what it's asked and its answer never comes back (22 Dec 2026: a tap
+// was saved in two seconds, and the app said Saving for good). So nothing waits for ever. A try is given up after a while and
+// made again, at once when the app comes back to the front or into signal. A save has a number of its own, so the planner does it
+// once however often it's asked (Code.gs save_), and it's kept on the phone until it's answered, in case the app is closed.
+var GIVE = [10, 12, 20], REST = [1, 3, 10, 20];           // seconds: how long each try is given, and the rest after it; then the last of each
+var going = [];                                        // what's waiting for an answer
+function reach(send, most, missed) {
+  return new Promise(function (res, rej) {
+    var me = { save: most > 3, born: Date.now(), tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) go(); } }, ctl = null, timer = null;
+    function drop() { clearTimeout(timer); var c = ctl; ctl = null; if (c) c.abort(); }
+    function end(f, v) { clearTimeout(timer); ctl = null; going = going.filter(function (x) { return x !== me; }); showSaving(); f(v); }
+    function miss(why) {
+      drop();
+      if (most && me.tries >= most) return end(rej, new Error(why || (navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.')));
+      timer = setTimeout(go, 1000 * REST[Math.min(me.tries, REST.length) - 1]);
+      if (missed) missed(me.tries);
+      showSaving();
+    }
+    function go() {
+      drop();
+      var mine = ctl = new AbortController();
+      me.at = Date.now(); me.tries++;
+      timer = setTimeout(function () { if (mine === ctl) miss(); }, 1000 * GIVE[Math.min(me.tries, GIVE.length) - 1]);
+      send(mine.signal, me.tries).then(function (r) { return r.json(); }).then(function (j) {
+        if (mine !== ctl) return;
+        if (j.error && /lock timeout|timed out|server error|service (error|unavailable|spreadsheets)|simultaneous|wait a bit/i.test(j.error)) return miss('The planner’s busy. Try again in a minute.');      // Google's trouble, not a no
+        end(res, j);
+      }).catch(function () { if (mine === ctl) miss(); });
+    }
+    going.push(me); go();
   });
+}
+function hurry(now) { going.slice().forEach(function (g) { g.nudge(now); }); }           // back in front: what's waiting is asked again, not sat out
+function planner(q) { return 'https://script.google.com/macros/s/' + API.s + '/exec' + (q || ''); }
+function post(x) {
+  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^get/.test(x.fn);
+  return reach(function (signal, n) {                   // the first try still goes if the app is closed straight after
+    return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
+  }, read ? 3 : 12).then(function (j) { return answer(j, x); }, function (e) { outbox(x, false); throw e; });
+}
+function answer(j, x) {
+  if (x) outbox(x, false);
+  if (j.error) throw new Error(j.error);
+  if (!x || !/^get/.test(x.fn))                         // only the week is kept for opening offline, never a recipe or the photos
+    try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
+  return j.state;
+}
+// saves not answered yet, on the phone: closed too soon, they're asked again when it's next opened
+function outbox(x, on) {
+  var l = [];
+  try { l = JSON.parse(localStorage.getItem('dinners-unsent') || '[]'); } catch (e) { /* nothing kept */ }
+  if (!x) return l;
+  l = l.filter(function (y) { return y.id !== x.id; }); if (on) l.push(x);
+  try { if (l.length) localStorage.setItem('dinners-unsent', JSON.stringify(l)); else localStorage.removeItem('dinners-unsent'); } catch (e) { /* storage full or private mode */ }
 }
 
 // ---- tiny DOM helper: strings always go in as text ----
@@ -637,6 +695,7 @@ function act(p, msg, undo) {
 }
 // the newest reading of the week wins: two taps can be answered in either order
 function take(s) {
+  offline = false;
   if (S && S.asOf && s.asOf && s.asOf < S.asOf) return false;
   S = s;
   laid.forEach(function (f) { f(S); });
@@ -653,10 +712,16 @@ function actOver(f, back, p, msg, undo) {
   return act(p, msg, undo).then(function () { if (!ok) { off(); back(S); render(); } });
 }
 var flying = 0;
+// a tap shows at once, so saving is only worth a word when it's slow
 function showSaving() {
   clearTimeout(showSaving.t);
-  var on = function () { document.getElementById('saving').className = 'saving' + (flying || edits.length ? ' on' : ''); };
-  if (flying || edits.length) showSaving.t = setTimeout(on, 400); else on();
+  var el = document.getElementById('saving'), late = going.filter(function (g) { return g.save; });
+  if (!flying && !edits.length && !late.length) { el.className = 'saving'; return; }
+  var from = late.length ? late[0].born : Date.now(), again = late.some(function (g) { return g.tries > 1; });
+  showSaving.t = setTimeout(function () {
+    el.textContent = navigator.onLine === false ? 'Saves when you’re back in signal' : again ? 'Still trying to save…' : 'Saving…';
+    el.className = 'saving on';
+  }, again ? 0 : Math.max(0, from + 5000 - Date.now()));
 }
 // a swapped night shows its new dinner at once; if it doesn't save, the old one comes back
 function swapNight(date, value, msg, noUndo) {
@@ -730,7 +795,7 @@ function draw(app) {
   kept = {};
 }
 function offlineNote(what) {
-  return h('p', { class: 'offline', role: 'status' }, icon('nosignal'), h('span', null, offline + ' This is the ' + what + ' as of ' + readAt() + '; changes need signal.'));
+  return h('p', { class: 'offline', role: 'status' }, icon('nosignal'), h('span', null, offline + ' This is the ' + what + ' as of ' + readAt() + '. Anything you change saves as soon as it can.'));
 }
 // The total and the week's one button stay in reach once the card they're on has scrolled away
 function dockUp() {
@@ -986,7 +1051,7 @@ function photo(url, o) {
   var tries = 0;
   return h('img', { 'data-k': k, class: o.cls || null, src: sized(url, 900), srcset: sized(url, 480) === url ? null : set.join(', '),
     sizes: o.sizes || '100vw', alt: o.alt || '', loading: o.eager ? null : 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-    onload: function () { this.style.visibility = ''; },
+    onload: function () { this.style.visibility = ''; this.decoding = 'sync'; },      // from now on a redraw shows it in the same frame
     onerror: function () {
       var img = this;
       img.style.visibility = 'hidden';      // no broken-image mark or alt text while it tries again: the tile's own grey shows
@@ -1046,8 +1111,7 @@ function clock(t) {                                   // '2026-12-13 20:20' -> '
   return when + (t.slice(0, 10) === S.today ? ' today' : ' on ' + dayOf(t.slice(0, 10)));
 }
 // lines ticked on this visit stay where they are, ticked, so the list never jumps under a thumb (22 Dec 2026)
-var ticked = {}, tall = {}, popped = null, turns = {}, GOT = 'At home, not buying';
-function inTurn(id, send) { return turns[id] = (turns[id] || Promise.resolve()).then(send, send); }       // two taps on one item are saved in the order they were made
+var ticked = {}, tall = {}, popped = null, GOT = 'At home, not buying';
 function tick(on, pop) { return h('span', { class: 'tick' + (on ? ' on' : '') + (pop ? ' pop' : ''), 'aria-hidden': 'true' }, icon('check')); }
 // the usual, by where it lives in the house
 var KINDS = [['Baby and kids', /^(baby|kids)$/], ['Food and drink', /^(breakfast|fruit|drinks|pantry|treats|staple)$/], ['Household', /^household$/], ['Personal care', /^personal$/], ['Other', /./]];
@@ -1139,10 +1203,10 @@ function renderShopping(app) {
     return row({ pic: l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key),
       sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots([much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l),
       go: fix ? null : function () {
-        if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, inTurn(l.key, function () { return call('setHome', l.key, 'have'); }), null, true); return; }
+        if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, call('setHome', l.key, 'have'), null, true); return; }
         popped = null;
         if (have[l.key] && (E[l.ref] || {}).qty === 0) setQty(l, title, null);
-        if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, inTurn(l.key, function () { return call('setHome', l.key, 'gone'); }), null, false);
+        if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, call('setHome', l.key, 'gone'), null, false);
       } });
   }
   var asked = {};
@@ -1964,31 +2028,39 @@ function onDay(s, now) {
   s.week.missed = !!s.week.start && s.today >= s.week.start && !got;
   return s;
 }
+// the week as it is now. One ask at a time: coming back to the app hurries the one under way (22 Dec 2026: twelve were waiting)
 function load() {
-  call('getState').then(function (s) {
+  if (load.on) return;
+  load.on = true;
+  (API ? reach(function (signal) { return fetch(planner('?fn=getState&k=' + encodeURIComponent(API.k)), { cache: 'no-store', signal: signal }); }, 0, function (n) {
+    if (n > 1 || navigator.onLine === false) trouble(navigator.onLine === false ? 'No signal.' : 'No answer from the planner yet.');       // one lost answer isn't worth a word
+  }).then(function (j) { return answer(j); }) : call('getState')).then(function (s) {
+    load.on = false;
     function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : v; }); }
-    var same = !offline && S && key(s) === key(S);   // the same, give or take the minute: leave the screen be
-    offline = false;
-    if (take(s) && !same) render();                    // unless a tap's answer got here first, and is newer
-  })
-    .catch(function (e) {
-      if (S) {
-        offline = navigator.onLine === false ? 'No signal.' : 'Couldn’t reach the planner.'; render();
-        clearTimeout(load.again); load.again = setTimeout(function () { if (!document.hidden) load(); }, 30000);     // and again in a while, by itself
-        return;
-      }
-      var app = document.getElementById('app'); app.textContent = ''; app.removeAttribute('aria-busy');
-      add(app, [head('Dinners'), h('section', { class: 'card pad' }, h('div', { class: 'stat warn', role: 'alert' }, icon('nosignal'), h('b', null, 'Couldn’t load the week'), h('p', null, e.message || 'Check your signal and try again.')),
-        h('button', { class: 'btn', type: 'button', onclick: function () { this.disabled = true; this.textContent = 'Trying…'; load(); } }, 'Try again'))]);
-    });
+    var was = offline, same = S && key(s) === key(S);  // the same, give or take the minute: leave the screen be, but for a banner to take down
+    if ((take(s) && !same) || was) render();           // unless a tap's answer got here first, and is newer
+  }).catch(function (e) {
+    load.on = false;
+    trouble(/not recognised|Dinners link/.test(e.message) ? e.message : 'The planner had a problem.');
+    clearTimeout(load.again); load.again = setTimeout(function () { if (!document.hidden) load(); }, 30000);     // and again in a while, by itself
+  });
+}
+// it can't be reached: said over the week as it was last read, or on its own if there's none
+function trouble(what) {
+  if (S) { if (offline !== what) { offline = what; render(); } return; }
+  var app = document.getElementById('app'); app.textContent = ''; app.removeAttribute('aria-busy');
+  add(app, [head('Dinners'), h('section', { class: 'card pad' }, h('div', { class: 'stat warn', role: 'alert' }, icon('nosignal'), h('b', null, 'Couldn’t load the week'), h('p', null, what === 'No signal.' ? 'Check your signal and try again.' : what)),
+    h('button', { class: 'btn', type: 'button', onclick: function () { this.disabled = true; this.textContent = 'Trying…'; hurry(true); load(); } }, 'Try again'))]);
 }
 if (API) try {                                       // open instantly on the last state, then refresh
   var saved = JSON.parse(localStorage.getItem('dinners-state') || 'null');
   if (saved && saved.who) { S = onDay(saved, stampOf(new Date())); render(); }
 } catch (e) { /* no saved state */ }
-document.addEventListener('visibilitychange', function () { if (document.hidden) return; textSize(); if (S && !sheetFor) load(); });
+// saves made just before the app was last closed, and never answered
+if (API) outbox().forEach(function (x) { if (Date.now() - x.at < 216e5) act(inLane(x), null); else outbox(x, false); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) return; textSize(); hurry(); if (!sheetFor) load(); });
 document.addEventListener('touchstart', function () { /* iPhone: rows and buttons only show they're pressed once the page listens for touches */ }, { passive: true });
-window.addEventListener('online', load);             // back in signal: the week as it is now
+window.addEventListener('online', function () { hurry(); load(); });             // back in signal: the week as it is now
 load();
 </script>
 </body>
