@@ -1275,8 +1275,9 @@ function renderShopping(app) {
     })))));
 
   // ---- a box to add more, first (it was under fifty rows), with what's been asked for so far
-  var gotNames = P.other.map(function (r) { return r.name.toLowerCase(); });
-  var asks = S.pantry.filter(function (p) { return !/^done/.test(p.status) || /next week/.test(p.status) || (!w.built && gotNames.indexOf(p.what.toLowerCase()) < 0); });      // once it's filled, what was asked for is in the list
+  function one(s) { return String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).map(function (w) { return w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1'); }).join(' '); }
+  var gotNames = P.other.map(function (r) { return one(r.name); }).concat(P.lines.concat(P.regs).filter(function (l) { return buyQty(l) > 0; }).map(function (l) { return one(l.key ? nameOf(l.key) : l.name); }));
+  var asks = S.pantry.filter(function (p) { return !/^done/.test(p.status) || /next week/.test(p.status) || (!w.built && gotNames.indexOf(one(p.what)) < 0); });      // not what the list has anyway ("Brown onions"); once it's filled, what was asked for is in it
   var input = h('input', { class: 'field', name: 'item', placeholder: w.built ? 'Add something for next week' : 'Add something, like bananas', 'aria-label': 'Something to add to the list', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', maxlength: '200' });
   add(app, h('form', { class: 'inbox add', onsubmit: function (e) {
     e.preventDefault();
@@ -1816,6 +1817,7 @@ function fillNeed(nb, r, c) {
     shown += c;
     return c;
   };
+  var twice = {};
   function covered(k) {                                // the night whose dinner pays for the pack this one shares
     var id = v && v.pays && v.pays[k], n = id && S.week.nights.filter(function (x) { return x.recipe && x.recipe.id === id; })[0];
     return n ? n.night.slice(0, 3) : '';
@@ -1824,6 +1826,7 @@ function fillNeed(nb, r, c) {
   function row(it) {
     var pr = priceOf(it), what = it.u.what, can = open && it.u.ref;
     var cost = pr != null && (it.buy || pr) ? (pr === 0 && covered(it.key) ? 'With ' + covered(it.key) : cents(pr)) : null;
+    if (cost) twice[it.key] = pr === 0 ? cost : 'Same pack'; else if (it.buy && it.key && twice[it.key]) cost = twice[it.key];      // ginger for the fish, and ginger: one piece
     var amount = it.u.amount ? cap(it.u.amount.replace(/^1 cloves$/, '1 clove')) : '';
     return h('li', { class: 'ln' + (it.move || it.pending ? '' : ' flat') }, productPhoto(itemPic(it, r)),
       h(can ? 'button' : 'div', { class: can ? 'w ln-t' : 'ln-t', type: can ? 'button' : null, onclick: can ? function () { editItem(it.u); } : null, 'aria-label': can ? 'Change ' + what + (it.u.amount ? ', ' + it.u.amount : '') : null },
