@@ -448,6 +448,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rv-steps li.done .st { font-weight: 500; }
 .rv-steps li.done .st + .tx { display: none; }
 .cook .rv-steps .tx { font-size: 1.0625rem; }
+.cook .rv-hero { aspect-ratio: 2 / 1; }                          /* cooking: the steps matter more than the picture */
 /* the nights to cook it on, as a week */
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .day { min-height: 58px; border: .5px solid var(--edge); border-radius: 12px; padding: 0; background: var(--surface); font-size: .75rem; font-weight: 500; color: var(--muted); transition: background-color .15s ease; }
@@ -701,7 +702,7 @@ function h(tag, attrs) {
 function add(el, c) {
   if (c == null || c === false) return;
   if (Array.isArray(c)) c.forEach(function (x) { add(el, x); });
-  else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c).replace(/([A-Za-z0-9])'(?=[A-Za-z])/g, '$1’')));      // recipes are typed with straight ones
+  else el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c).replace(/(^|[\s(])'(?=[A-Za-z0-9])/g, '$1‘').replace(/([A-Za-z0-9.,!?])'/g, '$1’')));      // recipes are typed with straight ones
 }
 // the one icon set (Lucide, ISC licence), drawn inline
 var ICONS = { close: 'M18 6 6 18M6 6l12 12', back: 'm15 18-6-6 6-6', next: 'm9 18 6-6-6-6', plus: 'M5 12h14M12 5v14', check: 'M20 6 9 17l-5-5', updown: 'm8 15 4 4 4-4M8 9l4-4 4 4',
