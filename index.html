@@ -1255,7 +1255,7 @@ function goesOn() { return S.week.built ? ' added to next week’s list. Need it
 
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
 var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
-  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple' };      // the marinade takes either, and it's an apple that's bought
+  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', dried_herbs: 'Italian herbs', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple' };      // the marinade takes either, and it's an apple that's bought
 function nameOf(key) { return NAMES_FOR[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' '); }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Not in this shop', ''],
