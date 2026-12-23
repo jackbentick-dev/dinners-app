@@ -1723,6 +1723,8 @@ var rxQuery = '', rxShelf = null;
 // How well a dinner would go on a night (or this week, with no night), in dollars, less being better: what it adds to the shop, how
 // lately they had it, how like the other nights' it is, how long it takes on a weeknight, and how healthy. menu.py weighs the
 // planner's own picks the same way. (22 Dec 2026: "Suggested" was one fixed list, the same for every night of every week.)
+// The shop comes on the Monday, so Thursday's meat has to be frozen and thawed, and fish is at its best by the Tuesday (planner.py
+// THAW, WITHIN; 24 Dec 2026: Thursday was offered five fish dinners before one with nothing to freeze).
 function suits(r, n) {
   var ns = S.week.nights, late = n && /^(Friday|Saturday|Sunday)$/.test(n.night), s = costOf(r) == null ? 28 : costOf(r);
   if (n && !ns.some(function (x) { return x.date === n.date; })) ns = S.next || [];
@@ -1735,6 +1737,8 @@ function suits(r, n) {
     if (o.protein === r.protein) s += 3;
   });
   if (!late) s += Math.max(0, (r.minutes || 30) - 35) * .3;
+  if (n && n.night === 'Thursday' && r.fresh) s += 5;
+  if (n && /^(Wednes|Thurs)day$/.test(n.night) && r.fresh && r.protein === 'fish') s += 5;
   return s - 3 * (r.health || 0);
 }
 function hadIt(r) { return r.ago == null || r.ago > 8 ? '' : r.ago === 1 ? 'had last week' : 'had ' + r.ago + ' weeks ago'; }
