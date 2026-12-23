@@ -242,6 +242,7 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .tonight .in { padding: 14px 16px 16px; }
 .tonight .big { font-size: 1.3125rem; font-weight: 600; line-height: 1.22; letter-spacing: -.016em; text-wrap: balance; }
 .tonight .btn { margin-top: 14px; }
+.tonight .ln-s { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .todo { padding: 14px 16px 16px; }
 .tonight .in + .todo { border-top: .5px solid var(--line); }
 .todo ul { margin-top: 8px; display: grid; gap: 6px; font-size: .9375rem; line-height: 1.4; }
@@ -376,6 +377,10 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .pick { position: relative; display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; min-height: 80px; padding: 10px 16px; border: 0; background: none; text-align: left; }
 .pick:active { background: var(--press); }
 .pick + .pick::before { content: ""; position: absolute; top: 0; left: 90px; right: 0; border-top: .5px solid var(--line); }
+.sheet.nights { height: auto; max-height: 90vh; max-height: 90dvh; }
+.nights .sh-find, .nights .chips { display: none; }
+.nights .sbody { border-top: .5px solid var(--line); }
+.pick .n-day { display: block; }
 .pick.bare { min-height: 56px; grid-template-columns: 60px minmax(0, 1fr); }
 .pick.bare .ic { justify-self: center; color: var(--muted); }
 .thumb { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; background: var(--fill); display: block; }
@@ -590,7 +595,7 @@ window.addEventListener('error', function (e) { woe('error: ' + e.message + ' (l
 window.addEventListener('unhandledrejection', function (e) { woe('error: ' + (e.reason && e.reason.message || e.reason) + ' (on ' + tab + ')'); });
 var offline = false;
 var S = null, base = null;           // the week: as last read (base), and with any tap still on its way laid over it (S)
-var sheetFor = null, sortBy = 'fit', query = '';
+var sheetFor = null, sheetNights = false, sortBy = 'fit', query = '';
 // a swap offered in a notification (dealalert.py): #swap=<date>.<recipe id>, asked about once the week has loaded
 var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#swap=(\d{4}-\d\d-\d\d)\.([a-z0-9_]+)$/.exec(location.hash));
 var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#brands' ? 'brands' : 'dinners';   // which tab is showing
@@ -726,6 +731,7 @@ var ICONS = { close: 'M18 6 6 18M6 6l12 12', dish: 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0
   skip: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM14 14l-4 4M10 14l4 4',
   cart: 'M8 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2M19 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12',
   shuffle: 'M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22M18 2l4 4-4 4M2 6h1.9c1.5 0 2.9.9 3.6 2.2M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8M18 14l4 4-4 4',
+  trade: 'm21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16',
   nosignal: 'M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2-1.52M2 8.82a15 15 0 0 1 4.18-2.64M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20' };
 function icon(name, small) {
   var ns = 'http://www.w3.org/2000/svg', el = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
@@ -749,7 +755,7 @@ function toast(msg, undo) {
   add(t, h('span', null, msg));
   if (undo) add(t, h('button', { type: 'button', onclick: function () { t.className = 'toast'; undo(); } }, 'Undo'));
   t.className = 'toast on';
-  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, undo ? 5500 : 3800);
+  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, Math.max(undo ? 5500 : 3800, 75 * msg.length));      // long enough to read
 }
 function act(p, msg, undo) {
   // nothing is greyed out or locked while it saves (19 Dec 2026): only the button just tapped waits, so it can't go twice
@@ -775,7 +781,7 @@ function settle() {
   S = base;
   if (!laid.length) return;
   S = Object.assign({}, base);
-  ['week', 'next', 'shopping', 'brands'].forEach(function (k) { if (S[k]) S[k] = JSON.parse(JSON.stringify(S[k])); });      // all that a tap changes
+  ['week', 'lastWeek', 'next', 'shopping', 'brands'].forEach(function (k) { if (S[k]) S[k] = JSON.parse(JSON.stringify(S[k])); });      // all that a tap changes
   laid.forEach(function (f) { f(S); });
 }
 function lay(f) { laid.push(f); settle(); return function () { var i = laid.indexOf(f); if (i >= 0) { laid.splice(i, 1); settle(); } }; }
@@ -814,6 +820,49 @@ function swapNight(date, value, msg, noUndo) {
     before == null ? null : function () {
       swapNight(date, before, old.night + (before ? ' is back to ' + (before === 'No dinner' ? 'no dinner' : before) : ' has nothing planned again') + (cleared ? '. Approve the week again.' : '.'), true);
     });
+}
+
+// The nights this one can swap dinners with: the rest of its week still to come. Its shop may be bought: nothing new is needed.
+function others(n) {
+  var ns = [S.week.nights, S.lastWeek || [], S.next || []].filter(function (l) { return l.some(function (x) { return x.date === n.date; }); })[0] || [];
+  return ns.filter(function (x) { return x.date !== n.date && x.date >= S.today && (!x.locked || x.trade); });
+}
+function canSwap(n) { return !!n && (!n.locked || !!(n.recipe && n.trade && n.date >= S.today && others(n).length)); }
+// a dinner that's on another night of the week moves here, and this night's goes there: nobody wants it twice (23 Dec 2026: it was put on both, and bought twice)
+function putOn(n, value, msg) {
+  var x = others(n).filter(function (x) { return x.recipe && x.dinner === value; })[0];
+  return x ? tradeNights(n, x) : swapNight(n.date, value, msg);
+}
+function tradeNights(a, b) {
+  function has(n) { return n.kind === 'empty' ? '' : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : n.dinner; }
+  var both = a.recipe && b.recipe, from = a.recipe ? a : b, to = from === a ? b : a, msg = both ? a.night + ' and ' + b.night + ' have swapped.' : from.dinner + ' is on ' + to.night + ' now.';
+  [[a, b], [b, a]].forEach(function (x) {              // once the shop's unpacked, what was for Thursday on is in the freezer, and the rest isn't
+    if (!x[0].recipe || !x[0].meat) return;
+    if (x[0].frozen && x[1].date === S.today) msg += ' The ' + x[0].meat + ' is still frozen.';
+    if (!x[0].frozen && /^(Thu|Fri|Sat|Sun)/.test(x[1].night)) msg += ' Check the ' + x[0].meat + '’s use-by date.';
+  });
+  var was = [[a.date, has(a)], [b.date, has(b)]];
+  return setNights([[a.date, was[1][1] || 'No dinner'], [b.date, was[0][1] || 'No dinner']], msg, function () {
+    setNights(was, a.night + ' and ' + b.night + ' are as they were.');
+  });
+}
+function setNights(list, msg, undo) {
+  return actOver(function (s) {
+    var ns = list.map(function (x) { return s.week.nights.concat(s.lastWeek || [], s.next || []).filter(function (n) { return n.date === x[0]; })[0]; });
+    if (!ns[0] || !ns[1]) return;
+    var was = ns.map(function (n) { return Object.assign({}, n); });
+    list.forEach(function (x, i) {
+      var n = ns[i], f = was.filter(function (y) { return y.recipe && y.dinner === x[1]; })[0] || { dinner: x[1], kind: x[1] === 'No dinner' ? 'none' : x[1] ? 'planner' : 'empty', locked: true };
+      ['dinner', 'kind', 'recipe', 'short', 'meat', 'frozen'].forEach(function (k) { n[k] = f[k] || null; });
+      if (n.trade) n.locked = f.locked;                // one Coles had no meat for stays open, wherever it goes
+      ['tonight', 'tomorrow'].forEach(function (t) {
+        if (!s[t] || s[t].date !== n.date) return;
+        s[t] = Object.assign({}, s[t], { dinner: n.dinner, kind: n.kind, recipe: n.recipe, short: n.short });
+        if (t === 'tomorrow') s.ahead = [];            // what to do tonight for it comes with the answer
+      });
+      if (s.thaw && s.thaw.night === n.night) s.thaw = null;
+    });
+  }, call('moveDinners', list), msg, undo);
 }
 
 // ---- the screen ----
@@ -943,7 +992,7 @@ function offerPanel() {
         h('button', { class: 'btn', type: 'button', onclick: function () { offer = null; clearOffer(); render(); } }, 'Not now'),
         h('button', { class: 'btn primary', type: 'button', onclick: function () {
           var t = r.title; offer = null; clearOffer();
-          swapNight(n.date, t, n.night + ' is now ' + t + '.');
+          putOn(n, t, n.night + ' is now ' + t + '.');
         } }, 'Swap'))));
 }
 function low(s) { return /^(Greek|Japanese|Korean|Mediterranean|Middle Eastern|Thai|Vietnamese|Chinese|Malaysian|Indonesian|Asian|Indian|Sri Lankan|Persian|Moroccan|Turkish|Lebanese|Mexican|Italian|Tuscan|Spanish|French|Swedish|Hungarian|Cajun|BBQ)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
@@ -1096,6 +1145,11 @@ function approvePanel() {                             // one approval for the ho
 function lineOff(l) { return !!l.key && flips[l.key] === true; }          // Don't need, tapped a moment ago
 function planOf(l) { var e = (S.shopping.edits || {})[l.ref]; return l.off ? 0 : l.plan != null && e && e.qty != null ? l.plan : l.qty; }
 function buyQty(l) { var e = (S.shopping.edits || {})[l.ref]; return lineOff(l) ? 0 : e && e.qty != null ? e.qty : planOf(l); }
+// "500g", "2 × 500g", "2 bunches", "3 of them"; and nothing for one loose thing, which Coles calls "1 each"
+function packs(l, q) {
+  var size = /^(approx|1 each$)/i.test(l.size || '') ? '' : (l.size || '').replace(/(\d) ?l\b/, '$1L');
+  return q < 2 ? size : /^1 bunch$/i.test(size) ? q + ' bunches' : size && !/^1 /.test(size) ? q + ' × ' + size : q + ' of them';
+}
 function lineCost(l) {                                 // taken off or not added: not in the trolley, so not in the total
   if (l.paid == null && (/^(removed|missed)$/.test(l.status) || (S.week.built && /^(later|planned)$/.test(l.status)))) return 0;
   return l.paid != null ? l.paid : l.each != null ? l.each * buyQty(l) : null;
@@ -1139,7 +1193,7 @@ function nightRow(n, cook) {
   var pick = function () { openSheet(n); };
   return h('li', { class: 'night' + (r ? '' : ' blank') + (now ? ' now' : '') + (n.date < S.today ? ' past' : '') },
     nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? ' · ' : '', cook ? null : costLine(r)] : null,
-      n.locked ? null : h('button', { class: 'link n-act', type: 'button', onclick: pick, 'aria-label': (r ? 'Swap ' : 'Choose a dinner for ') + n.label }, r ? 'Swap' : 'Choose'),
+      !canSwap(n) ? null : h('button', { class: 'link n-act', type: 'button', onclick: pick, 'aria-label': (r ? 'Swap ' : 'Choose a dinner for ') + n.label }, r ? 'Swap' : 'Choose'),
       r ? function () { openRecipe(r, n.dinner, cook || (S.week.built && !n.short) ? { cook: true } : null); } : free ? pick : null,
       r ? null : n.kind === 'planner' ? 'shuffle' : n.kind === 'none' ? 'skip' : 'plus'));
 }
@@ -1201,9 +1255,10 @@ function dish(r, alt) {
 
 // From 2pm the screen opens on tonight's dinner and the button to cook it, with tomorrow's do-ahead underneath.
 function tonightPanel(cooking) {
-  var t = S.tonight, r = cooking ? t.recipe : null;
+  var t = S.tonight, r = cooking ? t.recipe : null, n = r && S.week.nights.concat(S.lastWeek || []).filter(function (x) { return x.date === t.date; })[0];
   var box = h('section', { class: 'card tonight', 'aria-label': cooking ? 'Tonight' : 'For tomorrow' });
-  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('p', { class: 'big' }, t.dinner), t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 && +S.now.slice(11, 13) + S.now.slice(14, 16) / 60 <= 18.5 - r.minutes / 60 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
+  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('p', { class: 'big' }, t.dinner), h('div', { class: 'ln-s' }, t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 && +S.now.slice(11, 13) + S.now.slice(14, 16) / 60 <= 18.5 - r.minutes / 60 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
+      canSwap(n) ? h('button', { class: 'link n-act', type: 'button', onclick: function () { openSheet(n); }, 'aria-label': 'Swap tonight’s dinner' }, 'Swap') : null),
     h('button', { class: 'btn primary', type: 'button', onclick: function () { openRecipe(r, t.dinner, { cook: true }); } }, 'Start cooking'))]);
   if (S.ahead && S.ahead.length) add(box, h('div', { class: 'todo' },
     h('b', null, cooking ? 'Before bed, for tomorrow’s ' + low(S.tomorrow.dinner) : S.tomorrow.dinner), h('ul', null, S.ahead.map(function (x) { return h('li', null, x); }))));
@@ -1232,7 +1287,7 @@ function shortPanel() {
     h('p', null, paid ? 'They’re not in the order.' : gone.some(function (l) { return l.main; }) ? 'Swap a dinner that’s missing its meat or fish. For the rest, look for something like it in the Coles app.' : 'Look for something like it in the Coles app before you pay.'))),
     h('ul', { class: 'list asks line' }, gone.map(line))));
   if (add_.length) out.push(h('section', { class: 'card', 'aria-label': 'Still to add' }, h('div', { class: 'pad' }, h('div', { class: 'stat' }, icon('plus'), h('b', null, (paid ? 'Still to get: ' + (add_.length === 1 ? 'one thing' : add_.length + ' things') : 'Add ' + (add_.length === 1 ? 'this' : 'these ' + add_.length) + ' in the Coles app')), h('p', null, 'For the dinner you swapped in. ' + (paid ? 'They’re not in the order.' : 'They’re not in the trolley.')))),
-    h('ul', { class: 'list asks line' }, add_.map(function (l) { return h('li', null, h('div', { class: 't' }, h('b', null, nameOf(l.key)), h('div', null, h('span', null, joinDots([buyQty(l) > 1 ? buyQty(l) + ' of them' : '', l.size && !/^approx/.test(l.size) ? l.size : '', nights(l).map(function (n) { return n.night.slice(0, 3); }).join(', ')])))), l.each != null ? h('span', { class: 'num' }, money(l.each * buyQty(l))) : null); }))));
+    h('ul', { class: 'list asks line' }, add_.map(function (l) { return h('li', null, h('div', { class: 't' }, h('b', null, nameOf(l.key)), h('div', null, h('span', null, joinDots([packs(l, buyQty(l)), nights(l).map(function (n) { return n.night.slice(0, 3); }).join(', ')])))), l.each != null ? h('span', { class: 'num' }, money(l.each * buyQty(l))) : null); }))));
   // and what the swapped one left there, or was found at home since: it would be paid for, and nothing here ever takes things out (23 Dec 2026)
   if (P.out.length && !paid) out.push(h('section', { class: 'card', 'aria-label': 'Not needed now' }, h('div', { class: 'pad' }, h('div', { class: 'stat' }, icon('minus'), h('b', null, 'Take ' + (P.out.length === 1 ? 'this' : 'these ' + P.out.length) + ' out in the Coles app'),
     h('p', null, 'No dinner needs ' + (P.out.length === 1 ? 'it now, and it’s' : 'them now, and they’re') + ' still in the trolley.'))),
@@ -1397,9 +1452,7 @@ function renderShopping(app) {
   var lines = P.lines.concat(Object.keys(ticked).reduce(function (a, k) { return have[k] ? a : a.concat(ticked[k]); }, [])).sort(byName);
   function gotNow(l) { return flips.hasOwnProperty(l.key) ? flips[l.key] : have[l.key] ? buyQty(l) === 0 : true; }
   function dinnerRow(l) {
-    var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), q = got ? planOf(l) || l.qty : buyQty(l), size = l.size && !/^approx/.test(l.size) ? l.size : '', title = nameOf(l.key);
-    size = size.replace(/(\d) ?l\b/, '$1L');
-    var much = q > 1 ? (size && !/^1 /.test(size) ? q + ' × ' + size : q + ' of them') : size;
+    var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), much = packs(l, got ? planOf(l) || l.qty : buyQty(l)), title = nameOf(l.key);
     return row({ pic: l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key),
       sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots([l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l),
       go: fix ? null : function () {
@@ -2194,7 +2247,7 @@ function openRecipe(r, title, o) {
       return h('button', { class: 'day', type: 'button', 'aria-pressed': String(!!here), 'aria-label': n.night + (here ? ', on it now' : ': ' + (n.dinner || 'nothing planned') + ' now'),
         onclick: here ? null : function () {
           history.back();
-          swapNight(n.date, title, n.night + ' is now ' + title + '.');
+          putOn(n, title, n.night + ' is now ' + title + '.');
         } }, n.night.slice(0, 3), h('b', null, String(+n.date.slice(8))));
     })));
   }
@@ -2245,12 +2298,13 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 
 // ---- swap sheet ----
 var SORTS = [['fit', 'Suggested'], ['quick', 'Quickest'], ['cheap', 'Cheapest'], ['healthy', 'Healthiest'], ['slow', 'Weekend cooks']];
+var WHICH = 'With which night? Nothing new to buy.';
 function openSheet(n) {
-  sheetFor = n; query = ''; sortBy = (n.night === 'Sunday' || n.night === 'Saturday' || n.night === 'Friday') ? 'slow' : 'fit';
+  sheetFor = n; sheetNights = !!n.locked; query = ''; sortBy = (n.night === 'Sunday' || n.night === 'Saturday' || n.night === 'Friday') ? 'slow' : 'fit';
   document.getElementById('search').value = '';
   document.getElementById('sheetTitle').textContent = (n.recipe ? 'Swap ' : 'Dinner for ') + n.label;
   var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
-  document.getElementById('sheetNote').textContent = inWeek && (S.week.ticks.p1 || S.week.ticks.p2)
+  document.getElementById('sheetNote').textContent = sheetNights ? WHICH : inWeek && (S.week.ticks.p1 || S.week.ticks.p2)
     ? 'The week is approved. Changing a dinner means approving it again.' : n.recipe ? 'Now ' + low(n.dinner) : n.kind === 'planner' ? 'The planner picks this one unless you do' : n.kind === 'none' ? 'No dinner that night, for now' : 'Nothing planned yet';
   document.body.classList.add('open'); modal();
   renderSheet();
@@ -2266,11 +2320,22 @@ document.getElementById('search').addEventListener('input', function (e) { query
 
 function choose(value, msg) {
   var n = sheetFor; closeSheet();
-  swapNight(n.date, value, msg);
+  putOn(n, value, msg);
 }
 function renderSheet() {
   var n = sheetFor, chips = document.getElementById('chips'), body = document.getElementById('sbody'), x0 = chips.scrollLeft;
   chips.textContent = ''; keepPhotos(body); body.textContent = '';
+  document.getElementById('sheet').classList.toggle('nights', sheetNights);
+  if (sheetNights) {                                   // the rest of the week, to swap with
+    others(n).forEach(function (x) {
+      var r = x.recipe;
+      add(body, h('button', { class: 'pick', type: 'button', onclick: function () { closeSheet(); tradeNights(n, x); } },
+        r && r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px', fail: function (i) { i.replaceWith(noPic()); } }) : r ? noPic() : h('span', { class: 'thumb none' }, icon('plus')),
+        h('span', null, h('span', { class: 'n-day' }, x.night), h('b', null, r ? x.dinner : 'Cook it then instead'), h('span', { class: 'm' }, r ? joinDots([mins(r.minutes), x.frozen && n.date === S.today ? 'the ' + x.meat + ' is still frozen' : '']) : x.kind === 'planner' ? 'Planner picks' : 'Nothing planned'))));
+    });
+    kept = {};
+    return;
+  }
   SORTS.forEach(function (s) {
     add(chips, h('button', { class: 'chip', type: 'button', 'aria-pressed': String(sortBy === s[0]), onclick: function () { sortBy = s[0]; renderSheet(); body.scrollTop = 0; } }, s[1]));
   });
@@ -2278,10 +2343,12 @@ function renderSheet() {
   var inWeek = S.week.nights.some(function (x) { return x.date === n.date; });
   function plain(ic, text, go) { add(body, h('button', { class: 'pick bare', type: 'button', onclick: go }, icon(ic), h('b', null, text))); }
   if (!query && n.kind !== 'none') plain('skip', 'No dinner this night', function () { choose('No dinner', n.night + ': no dinner.'); });
+  if (!query && n.recipe && others(n).length) plain('trade', 'Swap with another night', function () { sheetNights = true; document.getElementById('sheetNote').textContent = WHICH; renderSheet(); body.scrollTop = 0; });
   if (!query && (!inWeek || S.week.opens) && n.kind !== 'planner') plain('shuffle', 'Let the planner choose', function () { choose('Planner picks', 'The planner will choose ' + n.label + '.'); });
 
   var taken = {};
-  S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night; });
+  S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night + ' already'; });
+  others(n).forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night + ', they’d swap'; });
   var list = S.recipes.filter(function (r) {
     return !r.retired && r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
       && (query || sortBy !== 'slow' || r.weekend || r.minutes >= 40);
@@ -2302,7 +2369,7 @@ function renderSheet() {
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
       r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px', fail: function (i) { i.replaceWith(noPic()); } }) : noPic(),
-      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] + ' already' : hadIt(r)]))),
+      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] : hadIt(r)]))),
       h('span', { class: 'cost' }, costOf(r) != null ? costLine(r) : null)));
   });
   kept = {};
