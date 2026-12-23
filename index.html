@@ -459,6 +459,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rv-steps .tx { display: block; margin-top: 3px; line-height: 1.55; text-wrap: pretty; }
 .rv-steps .tx:first-child { margin-top: 2px; }
 .rv-steps .tx b { font-weight: 600; }
+.rv-steps .tx s { color: var(--muted); }
 .rv-steps .tx i { font-style: normal; color: var(--brand); white-space: nowrap; }
 .rv-steps li.done { color: var(--muted); padding-bottom: 14px; }
 .rv-steps li.done::before { content: ''; background: color-mix(in srgb, var(--brand) 15%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f9a74' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 15px no-repeat; }
@@ -1739,7 +1740,8 @@ function suits(r, n) {
 function hadIt(r) { return r.ago == null || r.ago > 8 ? '' : r.ago === 1 ? 'had last week' : 'had ' + r.ago + ' weeks ago'; }
 // a dinner that leaves part of a pack of meat or fish, with the week as it is (19 Dec 2026: no overbuying, nothing to
 // freeze): it's last in every list and never a pick or good value. Another dinner that uses the rest of the pack clears it.
-function overbuys(r) { return r.value && r.value.spare >= 2 ? 1 : 0; }
+// So is one somebody has said they don't want ("no lamb": house_rules.py), though it can still be chosen.
+function overbuys(r) { return r.off || (r.value && r.value.spare >= 2) ? 1 : 0; }
 function byFit(a, b) { return overbuys(a) - overbuys(b) || suits(a) - suits(b) || a.title.localeCompare(b.title); }
 function recipeCard(r, onWeek, size) {
   function none() { return h('div', { class: 'ph-none' }, cap(r.protein === 'meatfree' ? 'Meat-free' : r.protein || 'Dinner')); }
@@ -2164,17 +2166,26 @@ if (window.visualViewport) {                         // iPhone: the keyboard cov
 
 // the method (methods.py): "Title\nWhat to do", what goes in written {words|its line on the card}, shown with the amount the
 // list above has for it, so a change to the recipe shows here too. A pasted method has no titles or marks: shown as it is.
-function stepText(t, use) {
-  var out = [], at = 0, rx = /\{([^{}|]+)\|([^{}|]+)(?:\|([^{}|]+))?\}/g, m;
+// What isn't on the list any more (somebody took it out, or said "no coriander") is crossed out wherever it's named.
+var MARK = /\{([^{}|]+)\|([^{}|]+)(?:\|([^{}|]+))?\}/g;
+function lineOf(use, m) { return use.filter(function (u) { var o = u.was || u; return o.what && o.what.toLowerCase() === m[2].toLowerCase() && (!m[3] || o.amount === m[3]); })[0]; }
+function offList(steps, use) {
+  var gone = [], m;
+  if (use.length) steps.forEach(function (s) { MARK.lastIndex = 0; while ((m = MARK.exec(s))) if (!lineOf(use, m)) gone.push(m[1].toLowerCase()); });
+  return gone;
+}
+function stepText(t, use, gone) {
+  var out = [], at = 0, m, rx = new RegExp(MARK.source, 'g'), no = gone && gone.length ? new RegExp('\\b(' + gone.map(function (w) { return w.replace(/[^\w\s-]/g, '.'); }).join('|') + ')\\b', 'i') : null;
+  function plain(s) { if (no) s.split(no).forEach(function (x, i) { if (x) out.push(i % 2 ? h('s', null, x) : x); }); else out.push(s); }
   function times(s) {                                  // cooking times and heat stand out
-    s.split(/(\d+(?:½)?(?: to \d+)? (?:minutes?|seconds?|hours?)\b|½ hours?\b|\d+°C)/).forEach(function (x, i) { if (x) out.push(i % 2 ? h('b', null, x) : x); });
+    s.split(/(\d+(?:½)?(?: to \d+)? (?:minutes?|seconds?|hours?)\b|½ hours?\b|\d+°C)/).forEach(function (x, i) { if (x && i % 2) out.push(h('b', null, x)); else if (x) plain(x); });
   }
   while ((m = rx.exec(t))) {
     times(t.slice(at, m.index));
     at = rx.lastIndex;
-    var name = m[2].toLowerCase(), amt = m[3], hit = use.filter(function (u) { var o = u.was || u; return o.what && o.what.toLowerCase() === name && (!amt || o.amount === amt); })[0];
+    var hit = lineOf(use, m);
     var words = hit && hit.was && hit.was.what !== hit.what ? hit.what.charAt(0).toLowerCase() + hit.what.slice(1) : m[1];
-    out.push(h('b', null, words));
+    out.push(h(hit || !use.length ? 'b' : 's', null, words));
     // "half the oil": the amount is all of it, so it says so; a lone 1 says nothing ("the carrot 1")
     var part = /\b(half|thirds?|most|some|little|one|two|rest|last|(?:table|tea)?spoon(?:ful)?s?|squeeze)\b( of)?( the)?( juice of)?( the)? $/i.test(t.slice(0, m.index));
     if (hit && /[\d½¼¾⅓⅔]/.test(hit.amount) && hit.amount !== '1') { var all = hit.amount.replace(/ \(.*\)$/, '').replace(/^1 cloves$/, '1 clove'); out.push(' ', h('i', null, part ? '(' + all + ' in all)' : all)); }
@@ -2183,7 +2194,7 @@ function stepText(t, use) {
   return out;
 }
 function methodList(c, done) {
-  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps' });
+  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps' }), gone = offList(c.method.steps, c.use || []);
   function mark() {                                    // the first one not ticked is the one you're up to
     var up = false;
     [].forEach.call(ol.children, function (li, i) {
@@ -2195,7 +2206,7 @@ function methodList(c, done) {
   c.method.steps.forEach(function (s, i) {
     var cut = s.indexOf('\n'), tap = function () { done[i] = !done[i]; mark(); };
     add(ol, h('li', { role: 'button', tabindex: '0', onclick: tap, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } },
-      cut > 0 ? h('span', { class: 'st' }, s.slice(0, cut)) : null, h('span', { class: 'tx' }, stepText(s.slice(cut + 1), c.use || []))));
+      cut > 0 ? h('span', { class: 'st' }, s.slice(0, cut)) : null, h('span', { class: 'tx' }, stepText(s.slice(cut + 1), c.use || [], gone))));
   });
   mark();
   return ol;
