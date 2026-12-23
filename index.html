@@ -1336,7 +1336,7 @@ function renderShopping(app) {
   if (asks.length) add(app, h('section', { class: 'card', 'aria-label': 'Added' },
     h('div', { class: 'card-h' }, h('h3', null, w.built ? 'For next week' : 'Added')), h('ul', { class: 'list lines' }, asks.map(function (l) {
       var title = askName(l), still = fixed(l) && !l.next, q = buyQty(l), open = !still && !l.needs && !l.saving;
-      return row({ pic: l.pic, name: title, sub: l.needs ? 'With ' + S.names.p1 : l.instead ? l.instead + ' instead' : l.held ? 'Asked for earlier' : 'Added by ' + l.who,
+      return row({ pic: l.pic, name: title, sub: l.needs ? 'With ' + S.names.p1 : l.instead ? l.instead + ' instead' : l.held ? 'Asked for earlier' : 'Added by ' + l.who, deal: l.next || l.needs ? '' : dealNote(l.deal),
         price: l.next || l.needs || l.saving ? null : still ? note(l) : l.each == null ? null : priceOf(l), qty: open && l.ref && !l.next ? qtyPick(l, title, q) : null,
         mark: open ? h('button', { class: 'tk', type: 'button', 'aria-label': 'Take ' + title + ' off', onclick: function () { takeOff(l); } }, h('span', { class: 'tick x', 'aria-hidden': 'true' }, icon('close'))) : null });
     }))));
@@ -1397,7 +1397,7 @@ function renderShopping(app) {
       : h('p', { class: 'rv-empty' }, 'Nothing due this week.'),
     P.other.length ? [h('h4', { class: 'grp' }, 'Added'), h('ul', { class: 'list lines' }, P.other.map(function (r) { return usualRow(r, cap(r.name), cap(r.why)); }))] : null,
     w.built ? null : fold('Not due yet', P.spare.length, h('ul', { class: 'list lines' }, P.spare.map(function (r) {
-      return row({ pic: r.ref, name: r.name, say: 'Add ' + r.name, sub: why(r), price: r.each != null ? money(r.each) : null, mark: h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), go: function () { setQty(r, r.name, 1); } });
+      return row({ pic: r.ref, name: r.name, say: 'Add ' + r.name, sub: why(r), deal: dealNote(r.deal), price: r.each != null ? money(r.each) : null, mark: h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), go: function () { setQty(r, r.name, 1); } });
     })))));
   if (S.brands) add(app, brandsLine());
   popped = null;
@@ -1480,7 +1480,7 @@ function renderBrands(app) {
   add(app, [sec('biH', 'Your regulars'), h('section', { class: 'card', 'aria-labelledby': 'biH' }, h('ul', { class: 'list rules pics' }, look.map(item)),
     fold('The others', rest.length, h('ul', { class: 'list rules pics' }, rest.map(item))))]);
   add(app, h('section', { class: 'card pad' },
-    h('p', { class: 'fine' }, b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '.' : 'Anything you didn’t change stays as it is.'),
+    h('p', { class: 'fine' }, (b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '.' : 'Anything you didn’t change stays as it is.') + ' Coles asks about substitutes itself when you pay.'),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: function () {
       act(call('setBrand', 'all', '', ''), 'Saved. The next shop follows these.').then(function () { setTab('shopping'); });
     } }, 'Looks right'))));
