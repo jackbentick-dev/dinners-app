@@ -473,6 +473,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .edit { z-index: 35; bottom: var(--kb, 0px); padding: 0 0 calc(16px + env(safe-area-inset-bottom)); }
 .edit .field { background: var(--fill); border-color: transparent; }
 .edit .fields { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 12px; padding: 2px 16px 0; }
+.edit .fields + .fields { padding-top: 4px; }
 .edit label { font-size: .875rem; font-weight: 500; color: var(--muted); }
 .edit label .field { margin-top: 6px; color: var(--text); }
 .edit .actions { margin: 16px 16px 0; }
@@ -1827,6 +1828,35 @@ function shopWords(k, what) {
   var x = k && (S.shopping.known || []).filter(function (y) { return y[0] === k; })[0], own = what.replace(/,.*$| [-–/] .*$/, '').replace(/^(?:an? )?(?:dash|pinch|splash|drizzle|squeeze) of /i, '');
   return k && (!(x && !x[1]) || nameOf(k).toLowerCase().indexOf(own.toLowerCase()) >= 0) ? nameOf(k) : cap(own);      // "Oil": cooking oil, not the olive
 }
+// one row a thing: lime juice for the chicken, lime juice for the dressing and wedges to serve are one Lime, with what they
+// come to (23 Dec 2026: fifteen rows to buy eleven things). The method says how much goes where
+var BIT = / (juice|zest|wedges|leaves)$/i, BITS = { '½': 1 / 2, '¼': 1 / 4, '¾': 3 / 4, '⅓': 1 / 3, '⅔': 2 / 3 };
+function oneEach(use, r) {
+  var rows = [], at = {};
+  use.forEach(function (u) {
+    var head = u.what.split(',')[0], k = keyFor(u, r), id = k + ' ' + wordsIn(head.replace(BIT, '')).map(oneOf).join(' '), x = { u: u, head: head, bit: (BIT.exec(head) || [])[1] };
+    if (k && at[id]) at[id].push(x); else rows.push(at[id] = [x]);
+  });
+  return rows.map(function (p) {
+    if (p.length < 2) return p[0].u;
+    var alike = p.every(function (x) { return x.head.toLowerCase() === p[0].head.toLowerCase(); }), whole = p.filter(function (x) { return !x.bit; })[0] || p[0];
+    return { what: alike ? p[0].head : whole.head.replace(BIT, ''), amount: addUp(p.map(function (x) { return [x.u.amount, alike ? '' : x.bit]; })), keys: p[0].u.keys, where: p[0].u.where, ref: p[0].u.ref,
+      saving: p.some(function (x) { return x.u.saving; }), parts: p.map(function (x) { return x.u; }) };
+  });
+}
+function addUp(list) {                               // [amount, which bit of it], ... -> "4 tbsp juice + wedges"
+  var sums = [];
+  list.forEach(function (x) {
+    var m = /^(\d+(?:\.\d+)?)?\s*([½¼¾⅓⅔])?\s*(kg|g|ml|l|tsp|tbsp|cup|clove|tin|sprig|bunch)?(?:e?s)?(?: \(.*\))?$/i.exec(x[0] || ''), n = m && (m[1] || m[2]) ? +(m[1] || 0) + (BITS[m[2]] || 0) : 0;
+    var unit = n && m[3] ? m[3].toLowerCase() : '', text = n ? '' : /^(some|to finish)?$/.test(x[0] || '') ? x[1] || 'some to serve' : joinDots([x[0], x[1]]), was = sums.filter(function (s) { return s.unit === unit && s.bit === x[1] && s.text === text; })[0];
+    if (was) was.n += n; else sums.push({ n: n, unit: unit, bit: x[1], text: text });
+  });
+  return sums.map(function (s) {
+    if (s.text) return s.text;
+    var w = Math.floor(s.n + 0.04), c = Object.keys(BITS).filter(function (c) { return Math.abs(BITS[c] - s.n + w) < 0.04; })[0], n = c ? (w || '') + c : String(Math.round(s.n * 10) / 10);
+    return n + (/^(kg|g|ml|l)?$/.test(s.unit) ? s.unit : ' ' + s.unit + (s.n > 1 && !/^tb?sp$/.test(s.unit) ? s.unit === 'bunch' ? 'es' : 's' : '')) + (s.bit ? ' ' + s.bit : '');
+  }).join(' + ');
+}
 function needItems(r, use, gone) {
   var sh = S.shopping, live = onShopWeek(r);
   if (use.length && r.value && (live || !isCur(r))) {      // bought for it but not on its card: listed too, so it can be taken off
@@ -1913,12 +1943,12 @@ function fillNeed(nb, r, c) {
   var use = c.use.length ? c.use : c.loading ? [] : ((r.value && r.value.keys) || []).filter(function (k) { return k !== 'water' && k !== 'salt'; })
     .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k] }; });
   if (!use.length) return;
-  var cur = !onShopWeek(r) && isCur(r);
+  var cur = !onShopWeek(r) && isCur(r), each = oneEach(use, r);
   if (((rvNow && rvNow.cook) || (!onShopWeek(r) && !cur && (!r.value || !r.value.buys))) && c.use.length) {      // cooking, or no costing: just the list
-    add(nb, h('div', { class: 'card rv-list' }, h('div', { class: 'card-h' }, h('h3', null, 'You’ll need')), h('ul', { class: 'list rv-need' }, c.use.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
+    add(nb, h('div', { class: 'card rv-list' }, h('div', { class: 'card-h' }, h('h3', null, 'You’ll need')), h('ul', { class: 'list rv-need' }, each.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
     return;
   }
-  var items = needItems(r, use, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
+  var items = needItems(r, each, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
   // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
   var v = r.value, priced = {}, shown = 0;
@@ -2001,29 +2031,33 @@ function cardNow(id, c) {                            // a recipe's card with tho
   return c;
 }
 function editItem(u) {
-  var f = document.getElementById('edit'), was = u && u.was;
+  var f = document.getElementById('edit'), us = u ? u.parts || [u] : [null];                  // a thing the recipe uses in two places: each has its own line
   f.textContent = '';
-  var name = h('input', { class: 'field', name: 'what', maxlength: '60', autocapitalize: 'sentences', enterkeyhint: 'done' });
-  var amt = h('input', { class: 'field', name: 'amount', maxlength: '30', autocapitalize: 'none', enterkeyhint: 'done', placeholder: '300g' });
-  name.value = u ? u.what : ''; amt.value = u ? u.amount : '';
+  var lines = us.map(function (x, i) {
+    var name = h('input', { class: 'field', name: 'what', maxlength: '60', autocapitalize: 'sentences', enterkeyhint: 'done', 'aria-label': i ? 'Item ' + (i + 1) : null });
+    var amt = h('input', { class: 'field', name: 'amount', maxlength: '30', autocapitalize: 'none', enterkeyhint: 'done', placeholder: '300g', 'aria-label': i ? 'Amount ' + (i + 1) : null });
+    name.value = x ? x.what : ''; amt.value = x ? x.amount : '';
+    return { u: x, name: name, amt: amt, row: h('div', { class: 'fields' }, h('label', null, i ? null : 'Item', name), h('label', null, i ? null : 'Amount', amt)) };
+  });
   var top = h('div', { class: 'grab' }, h('div', { class: 'top' }, h('h2', { id: 'editTitle' }, u ? 'Change this item' : 'Add an item'),
     h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Close', onclick: closeEdit }, icon('close', true))));
-  add(f, [top, h('div', { class: 'fields' }, h('label', null, 'Item', name), h('label', null, 'Amount', amt))]);
+  add(f, [top].concat(lines.map(function (l) { return l.row; })));
   add(f, h('div', { class: 'actions' + (u ? ' two' : '') },
-    u ? h('button', { class: 'btn', type: 'button', onclick: function () { saveItem(u.ref, '', '', u.what + ' is out of this recipe.'); } }, 'Remove') : null,
+    u ? h('button', { class: 'btn', type: 'button', onclick: function () { us.forEach(function (x) { saveItem(x.ref, '', '', u.what + ' removed from this recipe.'); }); } }, 'Remove') : null,
     h('button', { class: 'btn primary', type: 'submit' }, u ? 'Save' : 'Add')));
-  if (was) add(f, h('button', { class: 'link', type: 'button', onclick: function () { saveItem(u.ref, null, '', 'Back to ' + was.what + '.'); } }, 'Back to ' + joinDots([was.what, was.amount])));
+  us.forEach(function (x) { if (x && x.was) add(f, h('button', { class: 'link', type: 'button', onclick: function () { saveItem(x.ref, null, '', 'Back to ' + x.was.what + '.'); } }, 'Back to ' + joinDots([x.was.what, x.was.amount]))); });
   f.onsubmit = function (e) {
     e.preventDefault();
-    var w = name.value.trim(), a = amt.value.trim();
-    if (!w) { name.focus(); return; }
-    if (u && w === u.what && a === u.amount) { closeEdit(); return; }
-    saveItem(u ? u.ref : '', w, a, null);
+    lines.forEach(function (l) { l.w = l.name.value.trim(); l.a = l.amt.value.trim(); });
+    var todo = lines.filter(function (l) { return !l.u || l.w !== l.u.what || l.a !== l.u.amount; });
+    if (lines.every(function (l) { return !l.w; })) { lines[0].name.focus(); return; }
+    if (!todo.length) { closeEdit(); return; }
+    todo.forEach(function (l) { saveItem(l.u ? l.u.ref : '', l.w, l.w ? l.a : '', l.w ? null : l.u.what + ' removed from this recipe.'); });      // one of its lines left blank: that one's out
   };
   pullable(top, f, closeEdit);
   document.getElementById('toast').className = 'toast';
   document.body.classList.add('editing'); modal();
-  (u ? f : name).focus({ preventScroll: true });
+  (u ? f : lines[0].name).focus({ preventScroll: true });
 }
 function closeEdit() {
   document.body.classList.remove('editing'); modal();
