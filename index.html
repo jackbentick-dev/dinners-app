@@ -1110,6 +1110,10 @@ function shopParts() {
   p.dinnersCost = sumCost(p.lines, function () { return true; }); p.regsCost = sumCost(p.regs, function (l) { return l.shelf; }); p.otherCost = sumCost(p.other, function () { return true; });
   p.asksCost = sumCost(p.asks, function (l) { return l.shelf; }); p.outCost = sumCost(p.out, function () { return true; });
   p.dinnersCost += sumCost(p.left, function () { return true; }) - p.outCost;                                                               // once it's ordered it's all for the dinners
+  p.lines.forEach(function (l) {                      // more of it than the dinners need, because somebody asked or it's a usual thing: the rest isn't theirs
+    var rest = l.own == null ? 0 : (lineCost(l) - l.own) * sh.discount;
+    if (rest > 0) { p.dinnersCost -= rest; p[l.too ? 'regsCost' : 'asksCost'] += rest; }
+  });
   p.total = p.dinnersCost + p.regsCost + p.otherCost + p.asksCost + p.outCost;
   p.count = p.lines.concat(p.regs, p.other, p.asks, p.left).filter(function (l) { return buyQty(l) > 0 && !(S.week.built && /^(missed|later|planned)$/.test(l.status)); }).length;      // once it's filled, what's in it
   return p;
@@ -1297,7 +1301,7 @@ function renderShopping(app) {
   add(app, h('section', { class: 'card pad', 'aria-label': 'This week’s shop' },
     h('p', { class: 'sum' }, sh.paid != null ? null : h('small', null, 'About'), big, sh.paid != null ? h('small', { style: 'margin:0 0 0 7px' }, 'paid') : null),
     h('dl', { class: 'ledger' }, [['Dinners', P.lines, P.dinnersCost], ['The usual', P.regs, P.regsCost], ['Added', P.asks.concat(P.other).filter(function (l) { return l.each != null; }), P.asksCost + P.otherCost], ['Not needed now', P.out, P.outCost], ['Delivery and the rest', sh.paid != null && sh.paid - P.total >= 1 ? [1] : [], (sh.paid || 0) - P.total]].map(function (x) {
-      return x[1].length ? h('div', null, h('dt', null, x[0]), h('dd', null, whole(x[2]))) : null;
+      return x[1].length || x[2] >= 0.5 ? h('div', null, h('dt', null, x[0]), h('dd', null, whole(x[2]))) : null;
     })),
     statBlock(st), actions(st), st.title ? null : h('p', { class: 'fine' }, st.text),
     apps.map(function (o) { return h('p', { class: 'fine' }, joinDots([o.label, o.detail, o.total != null ? money(o.total) : ''])); })));
@@ -1322,13 +1326,15 @@ function renderShopping(app) {
     input.value = ''; offer();                       // free for the next one; back in the box if it didn't go
     askNow(v, o).then(function (ok) { var f = document.querySelector('#app form.add [name=item]'); if (!ok && f && !f.value) f.value = v; });
   }
+  function words(o) { return (o.n ? o.n + ' ' : '') + o.name; }       // what's sent is what was offered, number and all: "1 Potatoes" for "potato", which is a few otherwise
   var could = h('ul', { class: 'hints list lines', 'aria-label': 'Suggestions', hidden: true, onmousedown: function (e) { e.preventDefault(); } });      // the keyboard stays up for the next one
   function offer(e) {
     var x = hints(input.value), vv = e && e.type === 'input' && window.visualViewport;
     could.textContent = '';
     add(could, x.map(function (o) {
-      return row({ pic: o.pic, name: o.name, say: 'Add ' + (x.n ? x.n + ' ' : '') + o.name, sub: o.on ? 'On the list' : null, price: o.each != null ? money(o.each * o.qty) : null, qty: o.on ? null : qtyIs(o.qty),
-        mark: o.on ? null : h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), go: o.on ? null : function () { send((x.n ? x.n + ' ' : '') + o.name, o); } });
+      var c = o.on ? onList(S, o).reduce(function (t, l) { return t + (lineCost(l) || 0); }, 0) : o.each * o.qty;      // on the list: what it comes to there
+      return row({ pic: o.pic, name: o.name, say: 'Add ' + words(o), sub: o.on ? 'On the list' : null, price: c ? money(c) : null, qty: o.on ? null : qtyIs(o.qty),
+        mark: o.on ? null : h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), go: o.on ? null : function () { send(words(o), o); } });
     }));
     could.hidden = !x.length;
     if (!x.length || !vv) return;                    // the keyboard would hide them: up they come, but never the box itself off the top
@@ -1339,7 +1345,7 @@ function renderShopping(app) {
   add(app, h('form', { class: 'inbox add', onsubmit: function (e) {
     e.preventDefault();
     var v = input.value.trim(), x = hints(v); if (!v) return;
-    send(x.half ? (x.n ? x.n + ' ' : '') + x[0].name : v, x.half || (x[0] && !x[0].at) ? x[0] : null);
+    send(x.half ? words(x[0]) : v, x.half || (x[0] && !x[0].at) ? x[0] : null);
   }, onfocusout: function () { var f = this; setTimeout(function () { if (!f.contains(document.activeElement)) could.hidden = true; }, 200); } }, icon('plus'), input, h('button', { class: 'link', type: 'submit' }, 'Add'), could));
 
   // ---- the list: one row for everything, and one tick for "got it" (22 Dec 2026: it was 40 buttons, and checking what's at
@@ -1471,17 +1477,19 @@ function hints(v) {
   ((S.brands || {}).items || []).forEach(function (b) { brand[b.ref] = b.product; });
   var same = function (t, x) { return oneOf(t) === oneOf(x); }, all_ = q.map(oneOf).join(' ');
   var used = function (k) { return S.recipes.reduce(function (n, r) { return n + (r.value && r.value.prod && r.value.prod[k] ? 1 : 0); }, 0); };       // brown onions before onion powder
-  function offer(name, ref, key, each, pic, per, usual, also) {      // per: how many a pack holds; usual: how many they get at a time; also: what else it's called, or is what's meant by ("onions": the brown ones)
+  function offer(name, ref, key, each, pic, per, usual, also, few) {      // per: how many a pack holds; usual: how many they get at a time; few: how many "onions" is; also: what else it's called, or is what's meant by ("onions": the brown ones)
     var n = wordsIn(name), more = n.concat(wordsIn(brand[ref]), wordsIn((also || []).join(' '))), starts = function (t) { return function (x) { return x.indexOf(t) === 0 || same(t, x); }; };
     if (seen[ref || key] || !q.every(function (t) { return more.some(starts(t)); })) return;
     seen[ref || key] = 1;
     var bare = wordsIn(name.split('(')[0]).filter(function (x) { return !/^\d/.test(x); }), is = bare[bare.length - 1] || n[0];       // what it is, by its last word: Greek yoghurt, not yoghurt pouches
-    all.push({ name: name, ref: ref, key: key, each: each, pic: pic || ref, qty: m ? (ref ? packsOf(+m[1], per) : +m[1]) : usual || 1, at: all_ === bare.map(oneOf).join(' ') || [key.replace(/_/g, ' ')].concat(also || []).some(function (a) { return all_ === wordsIn(a).map(oneOf).join(' '); }) ? 0 : same(q[q.length - 1], is) ? 1 : starts(q[0])(n[0]) || starts(q[0])(is) ? 2 : n.some(starts(q[0])) ? 3 : 4, whole: q.every(function (t) { return more.some(function (x) { return same(t, x); }); }),
-      on: !m && onList(S, { ref: ref, key: key }).length > 0 });
+    var at = all_ === bare.map(oneOf).join(' ') || [key.replace(/_/g, ' ')].concat(also || []).some(function (a) { return all_ === wordsIn(a).map(oneOf).join(' '); }) ? 0 : same(q[q.length - 1], is) ? 1 : starts(q[0])(n[0]) || starts(q[0])(is) ? 2 : n.some(starts(q[0])) ? 3 : 4;
+    var some = !m && few && /[^s]s$/.test(at < 2 ? q[q.length - 1] : is) ? few : 0, has = m ? [] : onList(S, { ref: ref, key: key });       // "onions" is a few of them and "onion" one (Code.gs few_); half typed, it's as what's offered says
+    all.push({ name: name, ref: ref, key: key, each: each, pic: pic || ref, qty: m ? (ref ? packsOf(+m[1], per) : +m[1]) : some || usual || 1, n: m ? +m[1] : few ? some || 1 : 0, at: at, whole: q.every(function (t) { return more.some(function (x) { return same(t, x); }); }),
+      on: has.length > 0 && !(some && has.every(function (l) { return buyQty(l) < some; })) });
   }
   sh.regulars.concat(sh.regularsOff || []).forEach(function (r) { offer(r.name, r.of || r.ref, '', r.each, r.pic, r.per, r.n); });
   var usual = all.length;
-  (sh.known || []).forEach(function (k) { offer(nameOf(k[0]), k[1], k[0], k[2], (S.pics || {})[k[0]], k[3], 1, k[4]); });
+  (sh.known || []).forEach(function (k) { offer(nameOf(k[0]), k[1], k[0], k[2], (S.pics || {})[k[0]], k[3], 1, k[4], k[5]); });
   var out = all.map(function (o, i) { return [o.at, i < usual ? 0 : 1, i < usual ? wordsIn(o.name.split('(')[0]).length : -used(o.key), o]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3].name.localeCompare(b[3].name); }).slice(0, 5).map(function (x) { return x[3]; });
   out.n = m ? +m[1] : 0;                               // four letters, and what it's called starts with them: "pan" was nappy pants, and "strawb" the yoghurt
   out.half = out.length > 0 && out[0].at < 3 && q[q.length - 1].length > 3 && !all.some(function (o) { return o.whole; });
@@ -1505,7 +1513,7 @@ function askNow(v, o) {                                // o: what was picked (hi
       (s.week.built ? [] : [o.ref].concat((s.shopping.dinners || []).filter(function (x) { return o.key && x.key === o.key; }).map(function (x) { return x.ref; })))
         .forEach(function (r) { if (E[r] && E[r].qty != null && E[r].qty < l.qty) delete E[r]; });
       on = onList(s, o);
-      on.forEach(function (x) { if (l.qty > buyQty(x)) x.qty = x.plan = l.qty; });
+      on.forEach(function (x) { if (l.qty > buyQty(x)) { if (x.own == null && x.for && x.each != null) x.own = x.qty * x.each; x.qty = x.plan = l.qty; } });
     }
     if (!on.length && !a.some(function (x) { return x.what.toLowerCase() === v.toLowerCase(); })) a.push(l);
   }, p, heard(v), function () {
