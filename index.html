@@ -1519,7 +1519,7 @@ function heard(v) {
 // what it could be, as it's typed: the usual things first, then what a dinner would buy (23 Dec 2026). "2 mil" is two of them. half: the last
 // word isn't finished, so the first of them is what's meant ("nappi" was a line of its own, with no price)
 function wordsIn(t) { return String(t || '').toLowerCase().replace(/[’'`]/g, '').replace(/yogh/g, 'yog').match(/[a-z0-9]+/g) || []; }
-var SPELT = { fetta: 'feta', hommus: 'hummus', chili: 'chilli', chilly: 'chilli', brocolli: 'broccoli', tumeric: 'turmeric', avo: 'avocado', tab: 'tablet', loave: 'loaf', canned: 'tinned' };
+var SPELT = { fetta: 'feta', hommu: 'hummu', houmou: 'hummu', chili: 'chilli', chilly: 'chilli', brocolli: 'broccoli', tumeric: 'turmeric', avo: 'avocado', tab: 'tablet', loave: 'loaf', canned: 'tinned' };
 function oneOf(w) {                                    // tomatoes -> tomato, as the list reads it (Code.gs tokens_)
   w = w.length > 4 && /ies$/.test(w) ? w.slice(0, -3) + 'y' : w.length > 4 && /(o|ch|sh|x|ss)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w;
   return SPELT.hasOwnProperty(w) ? SPELT[w] : w;
