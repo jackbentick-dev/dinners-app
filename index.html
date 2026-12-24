@@ -1512,7 +1512,9 @@ function renderShopping(app) {
 function askName(l) { return l.name || (l.key ? nameOf(l.key) : cap(l.what)); }
 function heard(v) {
   return function (s) {
-    var x = (s.heard || {})[v], n = !x ? cap(v) : x.key && x.on ? nameOf(x.key) : cap(x.name);
+    var x = (s.heard || {})[v];
+    if (x && x.noted) return 'Noted: ' + v.replace(/[\s.!?]+$/, '') + '.';
+    var n = !x ? cap(v) : x.key && x.on ? nameOf(x.key) : cap(x.name);
     return !x || !x.on ? n + goesOn() : x.now ? n + ': ' + x.now + ' on the list.' : 'Already on the list: ' + n + '.';
   };
 }
