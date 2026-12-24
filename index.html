@@ -442,7 +442,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .foot + .foot::before { display: none; }
 .foot b { font-weight: 600; }
 .foot.soft { color: var(--muted); font-size: .9375rem; }
-.foot.by { width: 100%; border: 0; background: none; font: inherit; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--muted); text-align: left; cursor: pointer; }
+.foot.by { align-items: center; width: 100%; min-height: 44px; margin-top: -8px; padding: 0 16px; border: 0; background: none; font: inherit; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--muted); text-align: left; cursor: pointer; }
 .foot.by span:first-child { color: var(--brand); font-weight: 600; }
 .rv-empty { padding: 4px 16px 16px; color: var(--muted); font-size: .9375rem; }
 .rv-change { display: flex; justify-content: space-between; gap: 8px; margin: 4px 4px 0; }
@@ -1074,6 +1074,13 @@ function watching() {
   return !!S.watching && now - at < 36 * 6e4 && (d === 5 || d === 6 || d === 0) && hr >= 7 && hr <= 20;      // each watch lasts its half hour: quiet for longer, and it's stopped
 }
 function fillWhen() { return homeOff() ? 'once the computer at home is open' : watching() ? 'in the next few minutes' : 'at about ' + clock(nextFillCheck()); }
+// It writes when it started, and a week's shop takes it about 25 minutes. "Come back in about 15 minutes" was said again at every look (24 Dec 2026)
+function fillBy(last) {
+  var m = /^Started (\d{4}-\d\d-\d\d) (\d?\d):(\d\d)/.exec(String(last.detail || ''));
+  if (!m) return 'Come back in about 15 minutes to check out.';
+  var d = new Date(Math.ceil((Date.parse(m[1] + 'T' + ('0' + m[2]).slice(-2) + ':' + m[3]) + 25 * 6e4) / 3e5) * 3e5), h = d.getHours(), n = d.getMinutes();
+  return d <= there() ? 'It’s taking longer than usual. Look again in 15 minutes.' : 'Come back at about ' + (h % 12 || 12) + (n ? ':' + (n < 10 ? '0' : '') + n : '') + (h < 12 ? 'am' : 'pm') + ' to check out.';
+}
 function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 'w') : 'next week'; }
 // what stopped a fill, in words for whoever is holding the phone, not for the computer it runs on
 function plainly(d) {
@@ -1165,6 +1172,7 @@ function shopStep() {
       act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
       : { icon: 'clock', title: 'Getting a delivery slot', text: watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
+    if (sa.last && sa.last.status === 'stopped') return { icon: 'alert', tone: 'warn', title: 'The delivery slot wasn’t booked', text: 'It stopped part way. Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
       text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app within two hours.' + look,
@@ -1173,8 +1181,10 @@ function shopStep() {
   // the trolley's last chance is 8:30pm on Sunday: after that the next look is Friday's, too late for this Monday (22 Dec 2026)
   if (nextFillCheck() >= w.start) return { icon: 'alert', tone: 'warn', title: w.ready ? 'The trolley didn’t fill in time' : 'It’s too late for Monday’s delivery', text: 'It can only fill until 8:30pm on Sunday. Get what you need this week in the Coles app; the next dinners are picked on Friday.' };
   var takeBack = w.ticks[me] ? ['Take back the approval', function () { act(call('setApproval', false), 'Approval taken back.'); }] : null;
-  if (f.pending && w.ready) return f.last && f.last.status === 'filling' ? { icon: 'cart', title: 'Filling the trolley', text: 'Come back in about 15 minutes to check out.' }
-    : homeOff() ? { icon: 'clock', tone: 'warn', title: 'Approved, but it can’t fill yet', text: wakeIt() + ' and the trolley fills within half an hour.', undo: takeBack }
+  var half = f.last && f.last.status === 'stopped';
+  if (f.pending && w.ready) return f.last && f.last.status === 'filling' ? { icon: 'cart', title: 'Filling the trolley', text: fillBy(f.last) }
+    : homeOff() ? { icon: 'clock', tone: 'warn', title: half ? 'The trolley stopped part way' : 'Approved, but it can’t fill yet', text: wakeIt() + (half ? ' and it carries on' : ' and the trolley fills') + ' within half an hour.', undo: takeBack }
+    : half ? { icon: 'clock', tone: 'warn', title: 'The trolley stopped part way', text: 'It carries on ' + fillWhen() + '.', undo: takeBack }
     : lateFill(f.last) ? { icon: 'clock', tone: 'warn', title: 'The trolley hasn’t filled yet', text: 'It tries again ' + fillWhen() + '.', undo: takeBack }
       : { icon: 'done', tone: 'ok', title: 'Approved', text: watching() ? 'The trolley starts filling in a minute or two. Come back in about 20 minutes to check out.'
         : 'The trolley fills ' + fillWhen() + '. Come back after that to check out; you can still change things until then.', undo: takeBack };
@@ -1209,6 +1219,7 @@ function packs(l, q) {
   var size = /^(approx|1 each$)/i.test(l.size || '') ? '' : (l.size || '').replace(/(\d) ?l\b/, '$1L');
   return q < 2 ? size : /^1 bunch$/i.test(size) ? q + ' bunches' : size && !/^1 /.test(size) ? q + ' × ' + size : q + ' of them';
 }
+function noneOf(k) { return !S.week.built && ((S.shopping || {}).none || []).indexOf(k) >= 0; }      // Coles has none of it, nor what would do instead (stock.py)
 function lineCost(l) {                                 // taken off or not added: not in the trolley, so not in the total
   if (l.paid == null && (/^(removed|missed)$/.test(l.status) || (S.week.built && /^(later|planned)$/.test(l.status)))) return 0;
   return l.paid != null ? l.paid : l.each != null ? l.each * buyQty(l) : null;
@@ -1217,7 +1228,7 @@ function sumCost(ls, off) { return ls.reduce(function (t, l) { var c = lineCost(
 function shopParts() {
   var sh = S.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
   var p = { lines: sh.dinners || [], other: sh.other || [], regs: sh.regulars.concat(off.filter(function (r) { return buyQty(r) > 0; })),     // a regular added this week joins the order
-            spare: off.filter(function (r) { return buyQty(r) === 0; }),
+            wait: off.filter(function (r) { return r.waits && buyQty(r) === 0; }), spare: off.filter(function (r) { return !r.waits && buyQty(r) === 0; }),      // due, and dearer than they buy it (regulars.py waits)
             asks: (sh.asked || []).filter(function (l) { return !l.next && !l.needs && !l.saving; }),
             left: sh.spare || [], out: (sh.spare || []).filter(function (l) { return l.status === 'trolley'; }) };                        // got for a dinner since swapped; and what can still come out
   p.dinnersCost = sumCost(p.lines, function () { return true; }); p.regsCost = sumCost(p.regs, function (l) { return l.shelf; }); p.otherCost = sumCost(p.other, function () { return true; });
@@ -1481,16 +1492,16 @@ function renderShopping(app) {
     return S.week.nights.filter(function (n) { return n.recipe && titles.indexOf(n.dinner) >= 0; }).map(function (n) { return n.night.slice(0, 3); }).join(', ');
   }
   // a special worth knowing: how much off, and whether it's the lowest seen
-  function dealNote(d) { return !d ? '' : (d.pct >= 45 ? 'Half price' : d.pct + '% off') + (d.low ? ', the lowest since ' + dayOf(d.since) : ''); }
+  function dealNote(d) { return !d ? '' : (d.pct >= 45 ? 'Half price' : d.pct + '% off') + (d.low ? ', the lowest ' + (Date.now() - new Date(d.since + 'T12:00:00') > 28e9 ? 'in a year' : 'since ' + dayOf(d.since).slice(4)) : ''); }
   function note(l, gone) {                           // how a line that can't change any more stands
     return /^(removed|missed|later)$/.test(l.status) && l.paid == null ? h('span', { class: 'pill' + (l.status === 'missed' ? ' warn' : '') }, WORDS[l.status][0])
       : gone ? h('span', { class: 'pill' }, 'Not needed') : mixed ? [priceOf(l), h('div', null, h('span', { class: 'pill' + (WORDS[l.status] && WORDS[l.status][1] ? ' ' + WORDS[l.status][1] : '') }, (WORDS[l.status] || [l.status])[0]))] : priceOf(l);
   }
 
   function qtyIs(q) { return q > 1 ? h('span', { class: 'qty n' }, 'Qty ' + q) : null; }
-  function qtyPick(l, name, q) {
+  function qtyPick(l, name, q, least) {
     var pick = h('select', { 'aria-label': 'How many ' + name, onchange: function () { var v = +this.value; setQty(l, name, v === planOf(l) ? null : v); } });
-    for (var i = 1; i <= Math.max(12, q); i++) add(pick, h('option', { value: String(i), selected: i === q }, String(i)));
+    for (var i = Math.min(least || 1, q); i <= Math.max(12, q); i++) add(pick, h('option', { value: String(i), selected: i === q }, String(i)));
     return h('label', { class: 'qty' }, 'Qty ' + q, icon('updown'), pick);
   }
 
@@ -1520,8 +1531,9 @@ function renderShopping(app) {
   }
   function dinnerRow(l) {
     var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), much = packs(l, got ? planOf(l) || l.qty : buyQty(l)), title = nameOf(l.key);
+    var over = !fix && !got && (more(l) || (E[l.ref] || {}).qty);      // more than the dinners need: how many is theirs to say, down to what the dinners use (24 Dec 2026)
     return row({ pic: l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key),
-      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots(more(l) || [l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l),
+      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots(more(l) || [noneOf(l.key) ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
       go: fix ? null : function () {
         if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
         popped = null;
@@ -1553,6 +1565,7 @@ function renderShopping(app) {
   // ---- the usual: what's due this week by where it lives, then the rest, any of which can be added
   function usualRow(l, name, sub) {
     var q = buyQty(l), got = q === 0, fix = fixed(l), e = E[l.ref];
+    if (noneOf(l.ref) && !l.pic) sub = 'None at Coles';
     if (e && e.qty != null && !got && !l.off && e.qty !== planOf(l)) sub = joinDots([sub, 'was ' + planOf(l)]);
     return row({ pic: l.pic || l.ref, name: name, got: got, role: 'checkbox', say: name + ', got it', mark: fix ? null : tick(got, popped === l.ref),
       sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : sub, deal: dealNote(l.deal), price: fix ? [q > 1 && !got ? q + ' for ' : '', note(l, got)] : got ? wasPrice(l) : priceOf(l), qty: fix ? null : qtyPick(l, name, q || planOf(l) || 1),
@@ -1567,11 +1580,12 @@ function renderShopping(app) {
     P.regs.length ? due.map(function (g) { return [due.length > 1 ? h('h4', { class: 'grp' }, g[0]) : null, h('ul', { class: 'list lines' }, g[1].map(function (r) { return usualRow(r, r.name, why(r)); }))]; })
       : h('p', { class: 'rv-empty' }, 'Nothing due this week.'),
     P.other.length ? [h('h4', { class: 'grp' }, 'Added'), h('ul', { class: 'list lines' }, P.other.map(function (r) { return usualRow(r, cap(r.name), cap(r.why)); }))] : null,
-    w.built ? null : fold('Not due yet', P.spare.length, h('ul', { class: 'list lines' }, P.spare.map(function (r) {
+    w.built ? null : [fold('Waiting for a special', P.wait.length, h('ul', { class: 'list lines' }, P.wait.map(spareRow))), fold('Not due yet', P.spare.length, h('ul', { class: 'list lines' }, P.spare.map(spareRow)))]));
+  function spareRow(r) {
       return row({ pic: r.ref, name: r.name, say: 'Add ' + r.name, sub: why(r), deal: dealNote(r.deal), price: r.each != null ? money(r.each * (r.n || 1)) : null, qty: qtyIs(r.n), mark: h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), go: function () {
         var e = E[r.ref]; setQty(r, r.name, r.n || 1); toast(r.name + ' added to the list.', function () { setQty(r, r.name, e ? e.qty : null); });      // it's further up now, out of sight
       } });
-    })))));
+  }
   if (S.brands) add(app, brandsLine());
   popped = null;
 }
@@ -2107,7 +2121,7 @@ function fillNeed(nb, r, c) {
     var pr = priceOf(it), what = it.u.what, can = open && it.u.ref;
     var cost = by ? (pr ? cents(pr) : null) : pr != null && (it.buy || pr) ? (pr ? cents(pr) : covered(it.key) ? 'With ' + covered(it.key) : 'On the list') : null;      // on it for something else: asked for, or one of the usual things
     if (by) { /* its share of the pack is on the first line of it */ } else if (cost) twice[it.key] = pr === 0 ? cost : 'Same pack'; else if (it.buy && it.key && twice[it.key]) cost = twice[it.key];      // ginger for the fish, and ginger: one piece
-    var amount = it.u.amount ? cap(it.u.amount.replace(/^1 cloves$/, '1 clove')) : '';
+    var amount = joinDots([it.u.amount ? cap(it.u.amount.replace(/^1 cloves$/, '1 clove')) : '', it.buy && noneOf(it.key) ? 'None at Coles' : '']);
     return h('li', { class: 'ln' + (it.move || it.pending ? '' : ' flat') }, productPhoto(itemPic(it, r)),
       h(can ? 'button' : 'div', { class: can ? 'w ln-t' : 'ln-t', type: can ? 'button' : null, onclick: can ? function () { editItem(it.u); } : null, 'aria-label': can ? 'Change ' + what + (it.u.amount ? ', ' + it.u.amount : '') : null },
         h('b', null, what.replace(/\/(?=\S)/g, '/\u200b')), amount ? h('span', null, amount) : null),
