@@ -1119,6 +1119,10 @@ function latePlan() {
 }
 // Where the week's shop is up to: what's happening, what it means, and the one thing to tap. The top card on Dinners and on
 // Shopping (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
+// every night the planner would fill is off: they're away, say. There's no shop to approve then, and none is being planned (24 Dec 2026)
+function weekOff() {
+  return S.week.nights.some(function (n) { return n.kind === 'none'; }) && !S.week.nights.some(function (n) { return n.recipe || /^(planner|other)$/.test(n.kind) || n.kind === 'empty' && !/^(Friday|Saturday)$/.test(n.night); });
+}
 function shopStep() {
   var w = S.week, f = S.fill || {}, sa = S.slotAsk || {}, me = S.who;
   // only once Coles has it: a filled trolley is on the Orders tab too, "in the trolley" (22 Dec 2026: with it counted, "I've
@@ -1128,6 +1132,7 @@ function shopStep() {
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
   function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
   // the day it opens, and the planner hasn't got there yet (it tries again at 10am, 2pm and 6pm): not "opens Friday", on that Friday
+  if (!w.built && weekOff()) return { icon: 'calendar', title: 'No dinners this week', text: w.start > S.today ? 'Every night’s off, so there’s no shop. Choose a dinner if that changes, or get what you need in the Coles app.' : 'The next ones are picked on Friday morning.' };
   if (w.opens && w.start > S.today && Date.parse(w.start + 'T00:00:00Z') - Date.parse(S.today + 'T00:00:00Z') <= 3 * 864e5) {
     var now = there(), next = nextTry();
     return now.getDay() === 5 && now.getHours() < 8 ? { icon: 'clock', title: 'Nearly ready', text: 'The planner is choosing the last of next week’s dinners. Come back after 8am to approve it.' }
@@ -1531,8 +1536,9 @@ function renderShopping(app) {
 
   // what might be in the cupboard first; meat, fish and fresh food are nearly always bought, so they fold away
   var maybe = changing ? lines.filter(function (l) { return l.keeps; }) : lines, fresh = changing ? lines.filter(function (l) { return !l.keeps; }) : [];
-  if (lines.length || P.regs.length) add(app, sec('sdH', changing ? 'Got any of these at home?' : 'On the list', changing ? null : P.count + ' items'));
-  add(app, h('section', { class: 'card', 'aria-label': 'For the dinners' },
+  var none = !w.built && !lines.length && weekOff();
+  if (lines.length || P.regs.length) add(app, sec('sdH', none ? 'Due this week' : changing ? 'Got any of these at home?' : 'On the list', changing ? null : P.count + ' items'));
+  if (!none) add(app, h('section', { class: 'card', 'aria-label': 'For the dinners' },
     h('div', { class: 'card-h' }, h('h3', null, 'For the dinners'), changing && maybe.length ? h('span', { 'aria-hidden': 'true' }, 'Got it') : null),
     sh.dinners == null ? h('p', { class: 'rv-empty' }, 'The list isn’t ready yet. Look again a bit later.')
       : maybe.length || P.left.length ? h('ul', { class: 'list lines' }, maybe.map(dinnerRow).concat(P.left.map(leftRow))) : h('p', { class: 'rv-empty' }, fresh.length ? 'Nothing left to check.' : 'Nothing to buy for the dinners: it’s all at home.'),
