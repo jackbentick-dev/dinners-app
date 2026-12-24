@@ -442,6 +442,8 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .foot + .foot::before { display: none; }
 .foot b { font-weight: 600; }
 .foot.soft { color: var(--muted); font-size: .9375rem; }
+.foot.by { width: 100%; border: 0; background: none; font: inherit; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--muted); text-align: left; cursor: pointer; }
+.foot.by span:first-child { color: var(--brand); font-weight: 600; }
 .rv-empty { padding: 4px 16px 16px; color: var(--muted); font-size: .9375rem; }
 .rv-change { display: flex; justify-content: space-between; gap: 8px; margin: 4px 4px 0; }
 .rv-need > li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 16px; line-height: 1.3; }
@@ -1512,10 +1514,14 @@ function renderShopping(app) {
   Object.keys(ticked).forEach(function (k) { if (!flips.hasOwnProperty(k) && have[k] && ticked[k][0] && buyQty(ticked[k][0]) > 0) delete ticked[k]; });
   var lines = P.lines.concat(Object.keys(ticked).reduce(function (a, k) { return have[k] ? a : a.concat(ticked[k]); }, [])).sort(byName);
   function gotNow(l) { return flips.hasOwnProperty(l.key) ? flips[l.key] : have[l.key] ? buyQty(l) === 0 : true; }
+  function more(l) {                                 // more of it than the dinners need (24 Dec 2026: "3 of them · Mon", when Monday needs one and two had been asked for)
+    var q = buyQty(l), n = l.dinnersQty;
+    return n && q > n && !l.instead ? [n + ' for ' + nightsFor(l.for), (q - n) + (l.too ? ' as usual' : ' asked for')] : null;
+  }
   function dinnerRow(l) {
     var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), much = packs(l, got ? planOf(l) || l.qty : buyQty(l)), title = nameOf(l.key);
     return row({ pic: l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key),
-      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots([l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l),
+      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots(more(l) || [l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l),
       go: fix ? null : function () {
         if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
         popped = null;
@@ -1630,7 +1636,7 @@ function askNow(v, o) {                                // o: what was picked (hi
       (s.week.built ? [] : [o.ref].concat((s.shopping.dinners || []).filter(function (x) { return o.key && x.key === o.key; }).map(function (x) { return x.ref; })))
         .forEach(function (r) { if (E[r] && E[r].qty != null && E[r].qty < l.qty) delete E[r]; });
       on = onList(s, o);
-      on.forEach(function (x) { if (l.qty > buyQty(x)) { if (x.own == null && x.for && x.each != null) x.own = x.qty * x.each; x.qty = x.plan = l.qty; } });
+      on.forEach(function (x) { if (l.qty > buyQty(x)) { if (x.own == null && x.for && x.each != null) { x.own = x.qty * x.each; x.dinnersQty = x.qty; } x.qty = x.plan = l.qty; } });
     }
     if (!on.length && !a.some(function (x) { return x.what.toLowerCase() === v.toLowerCase(); })) a.push(l);
   }, p, heard(v), function () {
@@ -2083,11 +2089,11 @@ function fillNeed(nb, r, c) {
   var items = needItems(r, each, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
   // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
-  var v = r.value, priced = {}, shown = 0;
+  var v = r.value, priced = {}, shown = 0, by = byPortion && v && v.used ? v.used : null;
   var priceOf = function (it) {
-    if (!v || !v.cost || !it.key || it.u.saving || priced[it.key] || !v.cost.hasOwnProperty(it.key)) return null;
+    if (!v || !v.cost || !it.key || it.u.saving || priced[it.key] || !(by || v.cost).hasOwnProperty(it.key)) return null;
     priced[it.key] = 1;
-    var c = itemCost(r, it.key, it.id);
+    var c = by ? by[it.key] : itemCost(r, it.key, it.id);
     shown += c;
     return c;
   };
@@ -2099,8 +2105,8 @@ function fillNeed(nb, r, c) {
   // the same row as the Shopping tab: photo, name and amount, price, and the tick that moves it across. The name opens it to change
   function row(it) {
     var pr = priceOf(it), what = it.u.what, can = open && it.u.ref;
-    var cost = pr != null && (it.buy || pr) ? (pr ? cents(pr) : covered(it.key) ? 'With ' + covered(it.key) : 'On the list') : null;      // on it for something else: asked for, or one of the usual things
-    if (cost) twice[it.key] = pr === 0 ? cost : 'Same pack'; else if (it.buy && it.key && twice[it.key]) cost = twice[it.key];      // ginger for the fish, and ginger: one piece
+    var cost = by ? (pr ? cents(pr) : null) : pr != null && (it.buy || pr) ? (pr ? cents(pr) : covered(it.key) ? 'With ' + covered(it.key) : 'On the list') : null;      // on it for something else: asked for, or one of the usual things
+    if (by) { /* its share of the pack is on the first line of it */ } else if (cost) twice[it.key] = pr === 0 ? cost : 'Same pack'; else if (it.buy && it.key && twice[it.key]) cost = twice[it.key];      // ginger for the fish, and ginger: one piece
     var amount = it.u.amount ? cap(it.u.amount.replace(/^1 cloves$/, '1 clove')) : '';
     return h('li', { class: 'ln' + (it.move || it.pending ? '' : ' flat') }, productPhoto(itemPic(it, r)),
       h(can ? 'button' : 'div', { class: can ? 'w ln-t' : 'ln-t', type: can ? 'button' : null, onclick: can ? function () { editItem(it.u); } : null, 'aria-label': can ? 'Change ' + what + (it.u.amount ? ', ' + it.u.amount : '') : null },
@@ -2116,9 +2122,13 @@ function fillNeed(nb, r, c) {
   // two blocks you can tell apart at a glance: what the shop buys, and what's already at home (17 Dec 2026)
   var homeList = listOf('home', 'At home', home, 'Nothing at home yet.'), buyList = listOf('buy', 'To buy', buy, 'Nothing to buy: it’s all at home.');
   if (v && v.cost) {
-    var label = cur ? 'Its share of this week’s shop' : 'Total this week', total = weekCost(r), rest = Math.round((total - shown) * 100) / 100;
+    var label = by ? 'Total by portion' : cur ? 'Its share of this week’s shop' : 'Total this week', total = by ? v.portion : weekCost(r), rest = Math.round((total - shown) * 100) / 100;
     if (!unsaved && Math.abs(rest) >= 0.01) add(buyList, h('p', { class: 'foot soft' }, h('span', null, 'Everything else'), h('span', null, cents(rest))));
     add(buyList, h('p', { class: 'foot' }, h('b', null, label), h('b', null, unsaved ? '…' : extra(total))));
+    if (v.used && !unsaved) add(buyList, h('button', { id: 'rvBy', class: 'foot soft by', type: 'button', onclick: function () {
+      byPortion = !byPortion; refreshNeed();
+      var b = document.getElementById('rvBy'); if (b) b.focus({ preventScroll: true });
+    } }, h('span', null, by ? 'What the shop charges' : 'By portion'), h('span', null, by ? extra(weekCost(r)) : cents(v.portion))));
   }
   add(nb, [buyList, homeList]);
   if (open) add(nb, h('div', { class: 'rv-change' },
@@ -2346,6 +2356,7 @@ function openRecipe(r, title, o) {
 }
 // an item's share of this week's cost: the server's, or straight after a Don't need (nothing) or a Need it
 // (a pack of it) until the server's answer is back. This week's dinners don't move: their shop is paid for.
+var byPortion = false;          // the recipe's prices: what it adds to the shop, or, once the line under the total is tapped, its share of each pack (24 Dec 2026)
 function itemCost(r, k, id) {
   var v = r.value, c = v.cost && v.cost[k] != null ? v.cost[k] : 0;
   if (!onShopWeek(r) && isCur(r)) return c;
@@ -2367,7 +2378,7 @@ function closeRecipe(swiped) {
   var c = document.body.classList;
   if (swiped === true) { c.add('instant'); setTimeout(function () { c.remove('instant'); }, 80); }      // the phone's own back swipe has already slid it away
   c.remove('editing'); c.remove('reading');
-  rvNow = null;
+  rvNow = null; byPortion = false;
   reading = null;
   modal();
   if (wake) { wake.release().catch(function () {}); wake = null; }
