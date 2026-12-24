@@ -851,7 +851,7 @@ function tradeNights(a, b) {
   [[a, b], [b, a]].forEach(function (x) {              // once the shop's unpacked, what was for Thursday on is in the freezer, and the rest isn't
     if (!x[0].recipe || !x[0].meat) return;
     if (x[0].frozen && x[1].date === S.today) msg += ' The ' + x[0].meat + ' is still frozen.';
-    if (!x[0].frozen && /^(Thu|Fri|Sat|Sun)/.test(x[1].night)) msg += ' Check the ' + x[0].meat + '’s use-by date.';
+    if (!x[0].frozen && ['Thu', 'Fri', 'Sat', 'Sun'].indexOf(x[1].night.slice(0, 3)) + 3 > Math.max(2, (x[0].recipe || {}).lasts || 0)) msg += ' Check the ' + x[0].meat + '’s use-by date.';
   });
   var was = [[a.date, has(a)], [b.date, has(b)]];
   return setNights([[a.date, was[1][1] || 'No dinner'], [b.date, was[0][1] || 'No dinner']], msg, function () {
@@ -1821,7 +1821,7 @@ function suits(r, n) {
     if (o.protein === r.protein) s += 3;
   });
   if (!late) s += Math.max(0, (r.minutes || 30) - 35) * .3;
-  if (n && n.night === 'Thursday' && r.fresh) s += 5;
+  if (n && n.night === 'Thursday' && r.fresh && !(r.lasts > 2)) s += 5;
   if (n && /^(Wednes|Thurs)day$/.test(n.night) && r.fresh && r.protein === 'fish') s += 5;
   return s - 3 * (r.health || 0);
 }
