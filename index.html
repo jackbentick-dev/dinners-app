@@ -1519,7 +1519,7 @@ function renderShopping(app) {
       go: fix ? null : function () {
         if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
         popped = null;
-        if (have[l.key] && (E[l.ref] || {}).qty === 0) setQty(l, title, null);
+        if (have[l.key] && (E[l.ref] || {}).qty === 0) setQty(l, title, putBack(l));
         if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, [homeOp(l.key, 'gone')], null, false);
       } });
   }
@@ -1550,7 +1550,7 @@ function renderShopping(app) {
     if (e && e.qty != null && !got && !l.off && e.qty !== planOf(l)) sub = joinDots([sub, 'was ' + planOf(l)]);
     return row({ pic: l.pic || l.ref, name: name, got: got, role: 'checkbox', say: name + ', got it', mark: fix ? null : tick(got, popped === l.ref),
       sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : sub, deal: dealNote(l.deal), price: fix ? [q > 1 && !got ? q + ' for ' : '', note(l, got)] : got ? wasPrice(l) : priceOf(l), qty: fix ? null : qtyPick(l, name, q || planOf(l) || 1),
-      go: fix ? null : function () { popped = got ? null : l.ref; setQty(l, name, got || l.off ? null : 0); } });
+      go: fix ? null : function () { popped = got ? null : l.ref; setQty(l, name, got || l.off ? putBack(l) : 0); } });
   }
   function why(r) { return r.off && buyQty(r) ? 'Added this week' : cap(String(r.why || '').replace(/^overdue: /i, '').replace(/; ask to add it$/i, '').replace(/(\d) (?=[A-Z])/, '$1\u00a0')); }
   var due = KINDS.map(function (k) { return [k[0], []]; });
@@ -1745,9 +1745,10 @@ function productPhoto(id) {
 }
 
 var saving = {}, qtyOff = {}, unsent = {};             // unsent: changes of how many, still waiting to be sent
+function putBack(l) { var e = ((S.shopping || {}).edits || {})[l.ref]; return (e && e.qty === 0 && e.before) || null; }      // back on the list as it was: how many it had been changed to, else as planned
 function setQty(l, name, q) {
   if (qtyOff[l.ref]) qtyOff[l.ref]();
-  var off = qtyOff[l.ref] = lay(function (s) { if (s.shopping) (s.shopping.edits = s.shopping.edits || {})[l.ref] = { qty: q, who: s.name }; });
+  var off = qtyOff[l.ref] = lay(function (s) { if (!s.shopping) return; var E = s.shopping.edits = s.shopping.edits || {}, o = E[l.ref]; E[l.ref] = { qty: q, who: s.name, before: q === 0 && o ? o.qty || o.before : undefined }; });
   render();
   clearTimeout(saving[l.ref]);
   var send = function () {
@@ -2038,7 +2039,7 @@ function needItems(r, use, gone) {
       it.move = function () {          // still in the trolley after a Don't need: the Mac never takes things out
         var off = (sh.other || []).concat(sh.dinners || []).filter(function (l) { return (l.key === k || l.why === k) && lineQty(l) === 0 && /^(trolley|waiting|later)$/.test(l.status); });
         if (S.week.built && !off.length) return need();        // none of it's in this shop: next week's, as for a dinner that's come (23 Dec 2026: "added to the list", and it was on none)
-        off.forEach(function (l) { setQty(l, label, null); });
+        off.forEach(function (l) { setQty(l, label, putBack(l)); });
         needAct(id, [homeOp(k, 'gone')], label + ' added to the list.', false, function () { off.forEach(function (l) { setQty(l, label, 0); }); });
       };
       return it;
@@ -2062,7 +2063,7 @@ function dontNeed(L, k, label, off, others, inTrolley, saidHave, say, went) {
       + (inTrolley && went ? '. It’s in the trolley: take it out in the Coles app.' : '.') : (say || label) + ' back on the list.';
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
   var sets = inTrolley || !k || !off, e = ((S.shopping || {}).edits || {})[L.ref], was = e ? e.qty : null, un = function () { if (sets) setQty(L, label, was); };
-  if (sets) setQty(L, label, off ? 0 : null);
+  if (sets) setQty(L, label, off ? 0 : putBack(L));
   if (k && (off || saidHave)) needAct(k, [homeOp(k, off ? 'have' : 'gone')], msg, off, un); else toast(msg, un);
 }
 function fillNeed(nb, r, c) {
