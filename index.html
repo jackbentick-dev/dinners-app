@@ -1052,16 +1052,17 @@ function nextFillCheck(from) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 // The computer at home writes down each time it looks for a trolley to fill (MAC.md step 1). Two looks missed in a row this
-// weekend means it's off or asleep, so nothing is promised until it's back (22 Dec 2026).
+// weekend means it's off or asleep, and no time at all means it has never got as far as looking (its task was waiting for a click,
+// 25 Dec 2026), so nothing is promised until it's back (22 Dec 2026).
 function homeOff() {
   var d = new Date(there() - 75 * 6e4), hr = d.getHours();
   d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0);
   if (hr > 20) d.setHours(20, 30); else if (hr < 7) { d.setDate(d.getDate() - 1); d.setHours(20, 30); }
   function p(n) { return (n < 10 ? '0' : '') + n; }
   d.setMinutes(d.getMinutes() - 5);
-  return !!S.mac && /^[056]$/.test(d.getDay()) && S.mac.slice(0, 16) < d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  return /^[056]$/.test(d.getDay()) && String(S.mac || '').slice(0, 16) < d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
-function wakeIt() { return 'The computer at home is off or asleep' + (S.who === 'p1' ? ', or Claude’s limit is used up. Open it' : '. Ask ' + S.names.p1 + ' to open it'); }
+function wakeIt() { return 'The computer at home ' + (S.who === 'p1' ? 'is off, asleep or waiting for a click, or Claude’s limit is used up. Open it' : 'isn’t ready. Ask ' + S.names.p1 + ' to open it'); }
 // asked for, and the check that should have filled it went by over 45 minutes ago (22 Dec 2026: it kept promising the next half hour)
 function lateFill(last) {
   if (!last || last.status !== 'requested' || !/^\d{4}-\d\d-\d\d \d?\d:\d\d/.test(last.when)) return false;
