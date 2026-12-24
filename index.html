@@ -1260,12 +1260,14 @@ function noMeat(n) {                                             // "Not enough"
   var some = n.short && n.short.every(function (k) { return S.shopping.dinners.some(function (l) { return l.key === k && /^(trolley|ordered|delivered)$/.test(l.status); }); });
   return n.short && n.short.length ? (some ? 'Not enough ' : 'No ') + n.short.map(function (k) { return low(nameOf(k)); }).join(' or ') : '';
 }
+// fish that was frozen once and is sold thawed can't go back in the freezer for a later night (Code.gs frozen_)
+function bestBy(r, night) { return r && r.lasts < 0 && !/^(Mon|Tues|Wednes)day$/.test(night) ? 'best by Wed' : ''; }
 function nightRow(n, cook) {
   var r = n.recipe, lost = noMeat(n), now = !!(S.tonight && S.tonight.date === n.date && r), free = !r && !n.locked;
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Nothing planned';
   var pick = function () { openSheet(n); };
   return h('li', { class: 'night' + (r ? '' : ' blank') + (now ? ' now' : '') + (n.date < S.today ? ' past' : '') },
-    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? ' · ' : '', cook ? null : costLine(r)] : null,
+    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? ' · ' : '', cook ? null : costLine(r), n.date >= S.today && bestBy(r, n.night) ? ' · ' + bestBy(r, n.night) : ''] : null,
       !canSwap(n) ? null : h('button', { class: 'link n-act', type: 'button', onclick: pick, 'aria-label': (r ? 'Swap ' : 'Choose a dinner for ') + n.label }, r ? 'Swap' : 'Choose'),
       r ? function () { openRecipe(r, n.dinner, cook || (S.week.built && !n.short) ? { cook: true } : null); } : free ? pick : null,
       r ? null : n.kind === 'planner' ? 'shuffle' : n.kind === 'none' ? 'skip' : 'plus'));
@@ -1822,6 +1824,7 @@ function suits(r, n) {
   });
   if (!late) s += Math.max(0, (r.minutes || 30) - 35) * .3;
   if (n && n.night === 'Thursday' && r.fresh && !(r.lasts > 2)) s += 5;
+  if (n && r.lasts < 0 && !/^(Mon|Tues|Wednes)day$/.test(n.night)) s += 40;      // fish that can't be frozen
   if (n && /^(Wednes|Thurs)day$/.test(n.night) && r.fresh && r.protein === 'fish') s += 5;
   return s - 3 * (r.health || 0);
 }
@@ -2474,7 +2477,7 @@ function renderSheet() {
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
       r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px', fail: function (i) { i.replaceWith(noPic()); } }) : noPic(),
-      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] : hadIt(r)]))),
+      h('span', null, h('b', null, r.title), h('span', { class: 'm' }, joinDots([mins(r.minutes) + soaks(r), r.protein === 'meatfree' ? 'meat-free' : r.protein, taken[r.title] ? 'on ' + taken[r.title] : hadIt(r), bestBy(r, n.night)]))),
       h('span', { class: 'cost' }, costOf(r) != null ? costLine(r) : null)));
   });
   kept = {};
