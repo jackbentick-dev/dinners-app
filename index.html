@@ -1007,6 +1007,7 @@ function renderDinners(app) {
     h('b', { id: 'arH' }, 'When you unpack today’s shop'), h('ul', null, S.arrival.map(function (x) { return h('li', null, x); })),
     h('p', { class: 'fine', style: 'margin-top:10px' }, 'The app tells you when to take it out again.')));
   if (now) add(app, [head(cooking ? 'Tonight' : ahd ? 'For tomorrow' : 'For ' + S.thaw.night), tonightPanel(cooking)]);
+  add(app, latePlan());
   if (S.week.start) {
     var n = S.week.nights.filter(function (x) { return x.recipe; }).length, sum = S.shopping && S.shopping.dinners && S.shopping.dinners.length ? shopParts().dinnersCost : null;
     add(app, head(weekTitle(), n ? n + (n === 1 ? ' dinner' : ' dinners') + (sum ? ', about ' + whole(sum) : '') : null, now));
@@ -1075,6 +1076,38 @@ function plainly(d) {
 // The Coles app itself on an iPhone (Apple's list says it opens this address; without the app it's the App Store's page for it).
 // The website, which it opened before 23 Dec 2026, wants signing in to.
 var COLES = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'https://links.coles.com.au/' : 'https://www.coles.com.au/';
+// The morning it was coming on has gone (when: "Mon 18 Jan, 8am to 11am"), so it's here. The orders are only read that evening, and
+// if they weren't it said "It arrives Mon 18 Jan" until the Friday (24 Dec 2026).
+function been(when) {
+  var m = /(\d{1,2}) ([A-Z][a-z]{2})(?:.* to (\d{1,2})(?::\d\d)?([ap])m)?/.exec(when || '') || [], s = S.week.start, mo = m[2] ? 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2]) / 3 : -1;
+  var d = mo < 0 ? new Date(s + 'T00:00:00') : new Date(+s.slice(0, 4) + (mo === 0 && s.slice(5, 7) === '12' ? 1 : 0), mo, +m[1]);
+  d.setHours((m[3] ? m[3] % 12 + (m[4] === 'p' ? 12 : 0) : 12) + 2);
+  return there() >= d;
+}
+// "The planner tries again at about 2pm.", or '' when that isn't before Friday: every check from Friday to Sunday plans the week if
+// nobody has (CLOUD.md), and one takes about ten minutes
+function nextTry() {
+  var now = there(), d = now.getDay(), at = now.getHours() * 60 + now.getMinutes(), t = [10, 14, 18].filter(function (x) { return at < x * 60 + 20; })[0];
+  if (d > 0 && d < 5 || !t && !d) return '';
+  return (t && at >= t * 60 ? 'The planner is trying again now.' : 'The planner tries again ' + (t ? 'at about ' + (t > 12 ? t - 12 + 'pm' : t + 'am') : 'tomorrow at about 10am') + '.')
+    + (S.who === 'p1' ? ' If Claude’s limit is used up, it waits until that resets.' : '');
+}
+// Friday morning's plan hasn't come: its run didn't start, or Claude's limit was used up. Last week stayed up all weekend, and what
+// would tell anyone is the same run (24 Dec 2026). Each check that weekend tries again (CLOUD.md).
+function latePlan() {
+  var w = S.week, now = there(), d = now.getDay();
+  if (!w.start || w.start > S.today || (d === 5 && now.getHours() < 8)) return null;
+  var said = { icon: 'clock', tone: 'warn' };
+  if (d > 0 && d < 5) {
+    if (Date.parse(S.today + 'T00:00:00Z') - Date.parse(w.start + 'T00:00:00Z') < 7 * 864e5) return null;
+    said.title = 'This week wasn’t planned'; said.text = 'The next dinners are picked on Friday morning.';
+  } else {
+    var next = nextTry();
+    said.title = next ? 'Next week isn’t planned yet' : 'Next week wasn’t planned';
+    said.text = next || 'There’s no shop on Monday, so get what you need in the Coles app. The next dinners are picked on Friday morning.';
+  }
+  return h('section', { class: 'card pad', 'aria-label': 'The next plan' }, statBlock(said));
+}
 // Where the week's shop is up to: what's happening, what it means, and the one thing to tap. The top card on Dinners and on
 // Shopping (19 Dec 2026: it was a status, a fill panel, an orders panel and a four-step explainer).
 function shopStep() {
@@ -1086,24 +1119,31 @@ function shopStep() {
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
   function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
   // the day it opens, and the planner hasn't got there yet (it tries again at 10am, 2pm and 6pm): not "opens Friday", on that Friday
-  if (w.opens && Date.parse(w.start + 'T00:00:00Z') - Date.parse(S.today + 'T00:00:00Z') <= 3 * 864e5)
-    return { icon: 'clock', title: 'Nearly ready', text: 'The planner is still choosing the last of next week’s dinners. Come back in a few hours to approve it.' };
-  if (w.opens) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.' };
+  if (w.opens && w.start > S.today && Date.parse(w.start + 'T00:00:00Z') - Date.parse(S.today + 'T00:00:00Z') <= 3 * 864e5) {
+    var now = there(), next = nextTry();
+    return now.getDay() === 5 && now.getHours() < 8 ? { icon: 'clock', title: 'Nearly ready', text: 'The planner is choosing the last of next week’s dinners. Come back after 8am to approve it.' }
+      : next ? { icon: 'clock', title: 'Nearly ready', text: 'The planner still has the last of next week’s dinners to choose. ' + next.replace('The planner', 'It') }
+      : { icon: 'clock', tone: 'warn', title: 'It’s too late for Monday’s delivery', text: 'The planner didn’t get to it this weekend. Get what you need this week in the Coles app; the next dinners are picked on Friday.' };
+  }
+  if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.' };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { icon: 'calendar', title: 'No dinners yet', text: 'The planner picks them on Friday morning, or choose your own below.' };
-  if (o && o.state === 'delivered') return { icon: 'done', tone: 'ok', title: 'Delivered', text: '' };
-  if (o && o.state === 'ordered') { var on = /^Ordered for ([^(]+)/.exec(o.detail || ''); return { icon: 'done', tone: 'ok', title: 'Ordered', text: on ? 'It arrives ' + on[1].trim() + '.' : cap(o.detail || 'It’s on its way') + '.' }; }
+  var on = o && o.state === 'ordered' ? /^Ordered for ([^(]+)/.exec(o.detail || '') : null;
+  if (o && (o.state === 'delivered' || o.state === 'ordered' && been(on && on[1]))) return { icon: 'done', tone: 'ok', title: 'Delivered', text: '' };
+  if (o && o.state === 'ordered') { return { icon: 'done', tone: 'ok', title: 'Ordered', text: on ? 'It arrives ' + on[1].trim() + '.' : cap(o.detail || 'It’s on its way') + '.' }; }
   // she checked out, which the planner only sees when it next reads the Coles orders (Monday evening): until then she says so
   // (22 Dec 2026: it went on asking her to check out, then to book the slot again, all weekend)
   var said = ((S.shopping && S.shopping.edits) || {})['x:checked-out'];
   function told(on) { return function () { act(call('setItem', 'x:checked-out', 'Checked out at Coles', on ? 0 : null), on ? (S.today >= w.start ? 'Done.' : 'Done. It arrives Monday morning.') : 'Back to checking out.'); }; }
   if (w.missed) return { icon: 'calendar', title: 'This week’s shop wasn’t ordered', text: (w.built ? 'It’s still in the Coles trolley if you’d like it another day. ' : '') + 'The next dinners are picked on Friday morning.', undo: w.built ? ['It was ordered', told(true)] : null };
   var when = /, (.+) to (.+)$/.exec(w.slotWas || '');
-  if (!o && w.built && said && said.qty === 0) return { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.', undo: ['I haven’t checked out yet', told(false)] };
+  // only their word that it was paid for, so there's a way to say it never came (24 Dec 2026)
+  function no() { act(call('setItem', 'x:not-ordered', 'Not ordered', 0), 'OK. The next dinners are picked on Friday morning.'); }
+  if (!o && w.built && said && said.qty === 0) return been(w.slotWas) ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] } : { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.', undo: ['I haven’t checked out yet', told(false)] };
   var paid = w.built && !o ? h('button', { class: 'btn', type: 'button', onclick: told(true) }, 'I’ve checked out') : null;
   if (o && o.state === 'cancelled') return { icon: 'alert', tone: 'warn', title: 'Cancelled at Coles', text: cap(o.detail || '') };
   if (w.built) {
     if (S.today >= w.start) return { icon: 'cart', title: 'Was this week’s shop ordered?', text: 'The trolley was filled, but nobody’s said it was paid for.', act: btn('Yes, it’s ordered', told(true)), short: 'It’s ordered',
-      also: h('button', { class: 'btn', type: 'button', onclick: function () { act(call('setItem', 'x:not-ordered', 'Not ordered', 0), 'OK. The next dinners are picked on Friday morning.'); } }, 'No, it wasn’t') };
+      also: h('button', { class: 'btn', type: 'button', onclick: no }, 'No, it wasn’t') };
     var look = w.found ? ' ' + w.found + (w.found === 1 ? ' other thing was' : ' other things were') + ' in the trolley already, so look through it before you pay.' : '';
     if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + look, also: paid, short: 'Check out',
       act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
@@ -1342,6 +1382,7 @@ function renderShopping(app) {
   var sh = S.shopping, w = S.week;
   add(app, head('Shopping', !sh || !w.start ? 'Next week isn’t planned yet. Dinners are picked on Friday morning.' : weekTitle()));
   if (offline) add(app, offlineNote('list'));
+  add(app, latePlan());
   if (!sh) { if (S.brands) add(app, brandsLine()); return; }
 
   var P = shopParts(), E = sh.edits || {}, st = shopStep(), byName = function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); };
