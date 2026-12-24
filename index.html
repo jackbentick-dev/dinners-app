@@ -1812,7 +1812,7 @@ var rxQuery = '', rxShelf = null;
 function suits(r, n) {
   var ns = S.week.nights, late = n && /^(Friday|Saturday|Sunday)$/.test(n.night), s = costOf(r) == null ? 28 : costOf(r);
   if (n && !ns.some(function (x) { return x.date === n.date; })) ns = S.next || [];
-  if (r.ago != null) s += r.ago < 6 ? 34 - 3 * r.ago : Math.max(0, 12 - r.ago) * 3;
+  if (r.ago != null) s += r.ago < 4 ? 60 - r.ago : r.ago < 6 ? 34 - 3 * r.ago : Math.max(0, 12 - r.ago) * 3;
   ns.forEach(function (x) {
     var o = x.recipe && (!n || x.date !== n.date) && S.recipes.filter(function (y) { return y.id === x.recipe.id; })[0];
     if (!o || o === r) return;
