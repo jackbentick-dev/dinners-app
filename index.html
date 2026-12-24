@@ -592,6 +592,15 @@ function tellWoes() {
   fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: 'logWoes', args: [l, on] }) })
     .catch(function () { woes = l.concat(woes).slice(0, 10); });              // no signal: with the next one, or the next time the week loads
 }
+// How long the app's been in front: a phone that's been put away isn't waiting (23 Dec 2026: "try 6, 620 seconds on" couldn't be told from ten minutes of staring)
+var front = 0, frontAt = document.hidden ? 0 : Date.now();
+function inFront() { return front + (frontAt ? Date.now() - frontAt : 0); }
+document.addEventListener('visibilitychange', function () { if (document.hidden) { front = inFront(); frontAt = 0; } else if (!frontAt) frontAt = Date.now(); });
+// somebody really waited. how: the way each try ended (t no answer, x no connection, b busy, f asked again on coming back to the front)
+function waited(m, what) {
+  var s = Math.round((inFront() - m.front) / 1000);
+  if (m.how.replace(/f/g, '').length > 1 && s > 14) woe(what + ' try ' + m.tries + ' (' + m.how + '), ' + s + ' seconds of it in front, ' + Math.round((Date.now() - m.born) / 1000) + ' in all');
+}
 window.addEventListener('error', function (e) { woe('error: ' + e.message + ' (line ' + e.lineno + ', on ' + tab + ')'); });
 window.addEventListener('unhandledrejection', function (e) { woe('error: ' + (e.reason && e.reason.message || e.reason) + ' (on ' + tab + ')'); });
 var offline = false;
@@ -655,11 +664,11 @@ var GIVE = [10, 12, 20], REST = [1, 3, 10, 20];           // seconds: how long e
 var going = [];                                        // what's waiting for an answer
 function reach(send, most, missed) {
   return new Promise(function (res, rej) {
-    var me = { save: most > 3, born: Date.now(), tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) go(); } }, ctl = null, timer = null;
+    var me = { save: most > 3, born: Date.now(), front: inFront(), how: '', tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) { me.how += 'f'; go(); } } }, ctl = null, timer = null;
     function drop() { clearTimeout(timer); var c = ctl; ctl = null; if (c) c.abort(); }
     function end(f, v) { clearTimeout(timer); ctl = null; going = going.filter(function (x) { return x !== me; }); showSaving(); f(v); }
-    function miss(why) {
-      drop();
+    function miss(why, how) {
+      drop(); me.how += how || (why ? 'b' : 't');
       if (most && me.tries >= most) return end(rej, new Error(why || (navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.')));
       timer = setTimeout(go, 1000 * REST[Math.min(me.tries, REST.length) - 1]);
       if (missed) missed(me.tries);
@@ -670,11 +679,11 @@ function reach(send, most, missed) {
       var mine = ctl = new AbortController();
       me.at = Date.now(); me.tries++;
       timer = setTimeout(function () { if (mine === ctl) miss(); }, 1000 * GIVE[Math.min(me.tries, GIVE.length) - 1]);
-      send(mine.signal, me.tries).then(function (r) { return r.json(); }).then(function (j) {
+      send(mine.signal, me.tries, me).then(function (r) { return r.json(); }).then(function (j) {
         if (mine !== ctl) return;
         if (j.error && /lock timeout|timed out|server error|service (error|unavailable|spreadsheets)|simultaneous|wait a bit/i.test(j.error)) return miss('The planner’s busy. Try again in a minute.');      // Google's trouble, not a no
         end(res, j);
-      }).catch(function () { if (mine === ctl) miss(); });
+      }).catch(function () { if (mine === ctl) miss('', 'x'); });
     }
     going.push(me); go();
   });
@@ -682,10 +691,10 @@ function reach(send, most, missed) {
 function hurry(now) { going.slice().forEach(function (g) { g.nudge(now); }); }           // back in front: what's waiting is asked again, not sat out
 function planner(q) { return 'https://script.google.com/macros/s/' + API.s + '/exec' + (q || ''); }
 function post(x) {
-  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^get/.test(x.fn), from = Date.now(), tries = 0;
-  function slow(how) { if (tries > 2) woe(x.fn + ' ' + how + ' try ' + tries + ', ' + Math.round((Date.now() - from) / 1000) + ' seconds on'); }
-  return reach(function (signal, n) {                   // the first try still goes if the app is closed straight after
-    tries = n;
+  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^get/.test(x.fn), me = null;
+  function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
+  return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
+    me = m;
     return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
   }, read ? 3 : 12).then(function (j) { slow('was answered on'); return answer(j, x); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
 }
@@ -2465,13 +2474,12 @@ function onDay(s, now) {
 function load() {
   if (load.on) return;
   load.on = true;
-  var from = load.at = Date.now(), tries = 1;
-  (API ? reach(function (signal) { return fetch(planner('?fn=getState&k=' + encodeURIComponent(API.k)), { cache: 'no-store', signal: signal }); }, 0, function (n) {
-    tries = n + 1;
+  var me = null; load.at = Date.now();
+  (API ? reach(function (signal, n, m) { me = m; return fetch(planner('?fn=getState&k=' + encodeURIComponent(API.k)), { cache: 'no-store', signal: signal }); }, 0, function (n) {
     if (n > 1 || navigator.onLine === false) trouble(navigator.onLine === false ? 'No signal.' : 'No answer from the planner yet.');       // one lost answer isn't worth a word
   }).then(function (j) { return answer(j); }) : call('getState')).then(function (s) {
     load.on = false;
-    if (tries > 3) woe('the week loaded on try ' + tries + ', ' + Math.round((Date.now() - from) / 1000) + ' seconds on');
+    if (me) waited(me, 'the week loaded on');
     tellWoes();
     function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : k === 'heard' ? undefined : v; }); }
     var was = offline, same = base && key(s) === key(base), before = S;  // the same, give or take the minute: leave the screen be, but for a banner to take down
