@@ -1090,6 +1090,10 @@ function nextFillCheck(from) {
   function p(n) { return (n < 10 ? '0' : '') + n; }
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
+// Coles stops taking orders for a Monday morning at 7:30pm on the Sunday (25 Dec 2026, from its own record of the slot; this said 8pm, by when it had closed). The
+// rest of Monday stays open: an afternoon until that morning. Minutes until it does, and when, in words.
+function toShut() { var c = S.week.cutoff; return c ? (Date.parse(c.replace(' ', 'T')) - there()) / 6e4 : 1e4; }
+function byThen() { return clock(S.week.cutoff).replace(/ on Sun .*/, ' on Sunday'); }
 // The computer at home writes down each time it looks for a trolley to fill (MAC.md step 1). Two looks missed in a row this
 // weekend means it's off or asleep, and no time at all means it has never got as far as looking (its task was waiting for a click,
 // 25 Dec 2026), so nothing is promised until it's back (22 Dec 2026).
@@ -1200,26 +1204,40 @@ function shopStep() {
   // she checked out, which the planner only sees when it next reads the Coles orders (Monday evening): until then she says so
   // (22 Dec 2026: it went on asking her to check out, then to book the slot again, all weekend)
   var said = ((S.shopping && S.shopping.edits) || {})['x:checked-out'];
-  function told(on) { return function () { act(call('setItem', 'x:checked-out', 'Checked out at Coles', on ? 0 : null), on ? (S.today >= w.start ? 'Done.' : 'Done. It arrives Monday morning.') : 'Back to checking out.'); }; }
+  // now: it's being said as they check out, so once Monday morning has closed it's for a slot they picked. Asked on the Monday, it's about the weekend.
+  function told(on, now) { return function () { var late = now && toShut() <= 0; act(call('setItem', 'x:checked-out', 'Checked out at Coles' + (late ? ', for a later slot' : ''), on ? 0 : null), !on ? 'Back to checking out.' : toShut() <= 0 ? 'Done.' : 'Done. It arrives Monday morning.'); }; }
+  var go = h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles');
+  // nobody ordered it, and it's only Monday or Tuesday: the trolley's still there, and Coles comes again tomorrow
+  if (w.missed && w.built && Date.parse(S.today + 'T00:00:00Z') - Date.parse(w.start + 'T00:00:00Z') < 2 * 864e5) return { icon: 'cart', title: 'This week’s shop wasn’t ordered', text: 'It’s still in the Coles trolley. Check out now and pick the next slot there.', act: go, short: 'Check out',
+    also: h('button', { class: 'btn', type: 'button', onclick: told(true, true) }, 'I’ve checked out') };
   if (w.missed) return { icon: 'calendar', title: 'This week’s shop wasn’t ordered', text: (w.built ? 'It’s still in the Coles trolley if you’d like it another day. ' : '') + 'The next dinners are picked on Friday morning.', undo: w.built ? ['It was ordered', told(true)] : null };
   var when = /, (.+) to (.+)$/.exec(w.slotWas || '');
   // only their word that it was paid for, so there's a way to say it never came (24 Dec 2026)
-  function no() { act(call('setItem', 'x:not-ordered', 'Not ordered', 0), 'OK. The next dinners are picked on Friday morning.'); }
-  if (!o && w.built && said && said.qty === 0) return been(w.slotWas) ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] } : { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.', undo: ['I haven’t checked out yet', told(false)] };
-  var paid = w.built && !o ? h('button', { class: 'btn', type: 'button', onclick: told(true) }, 'I’ve checked out') : null;
+  function no() { act(call('setItem', 'x:not-ordered', 'Not ordered', 0), 'OK.'); }
+  // checked out once Monday morning had closed: it comes when they said, which the orders will tell, and must have a day and a half on
+  if (!o && w.built && said && said.qty === 0 && said.late) return there() - Date.parse(said.when.slice(0, 16).replace(' ', 'T')) > 36 * 36e5 ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] }
+    : { icon: 'done', tone: 'ok', title: 'Ordered', text: 'It arrives in the slot you picked.', undo: ['I haven’t checked out yet', told(false)] };
+  if (!o && w.built && said && said.qty === 0) return been(w.slotWas) ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] } : { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.' + (toShut() > 0 ? ' You can change the order in the Coles app until ' + byThen() + '.' : ''), undo: ['I haven’t checked out yet', told(false)] };
+  var paid = w.built && !o ? h('button', { class: 'btn', type: 'button', onclick: told(true, true) }, 'I’ve checked out') : null;
   if (o && o.state === 'cancelled') return { icon: 'alert', tone: 'warn', title: 'Cancelled at Coles', text: cap(o.detail || '') };
   if (w.built) {
     if (S.today >= w.start) return { icon: 'cart', title: 'Was this week’s shop ordered?', text: 'The trolley was filled, but nobody’s said it was paid for.', act: btn('Yes, it’s ordered', told(true)), short: 'It’s ordered',
       also: h('button', { class: 'btn', type: 'button', onclick: no }, 'No, it wasn’t') };
     var look = w.found ? ' ' + w.found + (w.found === 1 ? ' other thing was' : ' other things were') + ' in the trolley already, so look through it before you pay.' : '';
-    if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + look, also: paid, short: 'Check out',
-      act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
+    // Coles' total has the paper bags in it ($2) and never the staff discount, on any of 41 orders, so it's $20 more than ours: said before she sees it there (25 Dec 2026)
+    var till = !w.found && S.shopping && S.shopping.discount < 0.99 ? ' Coles will show about ' + whole(shopParts().till + 2) + ', before the staff discount.' : '';
+    if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + till + (w.offer ? ' Your monthly 10% off can go on this shop: turn it on at checkout.' : '') + look, also: paid, short: 'Check out', act: go };
+    // no slot, and too late to have one booked from here: the Coles app gives them one as they check out
+    if (toShut() <= 0) return { icon: 'clock', tone: 'warn', title: 'Monday morning has closed', text: 'Check out now and pick a later slot there.' + till + look, act: go, also: paid, short: 'Check out' };
+    if (toShut() < 30 && !sa.pending) return { icon: 'clock', tone: 'warn', title: 'Check out by ' + byThen(), text: 'Coles closes Monday morning then. Pick your slot there.' + till + look, act: go, also: paid, short: 'Check out' };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
       : { icon: 'clock', title: 'Getting a delivery slot', text: hears() ? 'You’ll get a notification when it’s booked.' : watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
     if (sa.last && sa.last.status === 'stopped') return { icon: 'alert', tone: 'warn', title: 'The delivery slot wasn’t booked', text: 'It stopped part way. Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
+    var free = sa.last && sa.last.status === 'no slot' && /delivers free from (\$\d+)/.exec(sa.last.detail);
+    if (free) return { icon: 'alert', tone: 'warn', title: 'No free delivery slot', text: 'Coles delivers free from ' + free[1] + '. Add a few things, or pay for a slot when you check out.' + look, act: go, also: paid, short: 'Check out' };
     if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
-      text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app within two hours.' + look,
+      text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app ' + (toShut() < 150 ? 'by ' + byThen() : 'within two hours') + '.' + look,
       act: sa.can ? book(w.slotGone ? 'Get the slot back' : 'Get a slot') : null, also: paid };
   }
   // the trolley's last chance is 8:30pm on Sunday: after that the next look is Friday's, too late for this Monday (22 Dec 2026)
@@ -1237,7 +1255,10 @@ function shopStep() {
   // only whoever held it can let it go ahead: the other one's approval wouldn't fill it, so they aren't offered it
   if (w.holds[me]) return { icon: 'clock', title: 'On hold, as you asked', text: 'Nothing’s ordered until you approve.', act: btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
   if (Object.keys(w.holds).length) return { icon: 'clock', title: w.status, text: 'Nothing’s ordered until they approve.' };
-  return { text: (homeOff() ? wakeIt() + ' so the trolley can fill. ' : new Date(S.today + 'T12:00:00').getDay() === 0 ? 'Approve by 8pm tonight for Monday morning. ' : '') + 'Nothing’s ordered until you check out.', act: w.ticks[me] ? null : btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
+  // on the Sunday: it's looked for within the half hour, takes about 25 minutes to fill, and checking out takes ten
+  var spare = toShut() - (watching() ? 2 : (Date.parse(nextFillCheck().replace(' ', 'T')) - there()) / 6e4) - 35, sunday = there().getDay() === 0;
+  return { text: (homeOff() ? wakeIt() + ' so the trolley can fill. ' : !sunday ? '' : spare < 0 ? 'It’s too late for Monday morning, but not for later that day: approve, then pick a slot when you check out. '
+    : there().getHours() < 18 ? 'Approve by 6pm today for Monday morning. ' : 'Approve now for Monday morning, which closes at ' + byThen() + '. ') + 'Nothing’s ordered until you check out.', act: w.ticks[me] ? null : btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
 }
 function sayLink(st) { return st.undo ? [st.text ? ' ' : '', h('button', { class: 'link inline', type: 'button', onclick: st.undo[1] }, st.undo[0])] : null; }
 function statBlock(st) {
@@ -1283,6 +1304,7 @@ function shopParts() {
     if (rest > 0) { p.dinnersCost -= rest; p[l.too ? 'regsCost' : 'asksCost'] += rest; }
   });
   p.total = p.dinnersCost + p.regsCost + p.otherCost + p.asksCost + p.outCost;
+  p.till = p.lines.concat(p.regs, p.other, p.asks, p.left).reduce(function (t, l) { return t + (lineCost(l) || 0); }, 0);      // the same as Coles adds it up: before the staff discount
   p.count = p.lines.concat(p.regs, p.other, p.asks, p.left).filter(function (l) { return buyQty(l) > 0 && !(S.week.built && /^(missed|later|planned)$/.test(l.status)); }).length;      // once it's filled, what's in it
   return p;
 }
@@ -1428,7 +1450,7 @@ function weekPanel() {
 function askFor(k, words) { return S.pantry.filter(function (p) { return (k && p.key === k) || p.what.toLowerCase() === words.toLowerCase(); })[0]; }      // somebody's asked for it, by any name
 function askOp(what, words) { return ['addRequest', ['pantry', what], ['addRequest', ['pantry', 'fine for ' + (words || what)]]]; }
 function fineOp(what) { return ['addRequest', ['pantry', 'fine for ' + what], ['addRequest', ['pantry', what]]]; }
-function goesOn() { return S.week.built ? ' added to next week’s list. Need it sooner? Use the Coles app.' : ' added to the list.'; }      // "the list" until it's filled, then the trolley, then the order (22 Dec 2026: it went by all three at once)
+function goesOn() { return !S.week.built ? ' added to the list.' : ' added to next week’s list. Need it ' + (toShut() > 0 ? 'on Monday? Add it in the Coles app by ' + byThen() + '.' : 'sooner? Use the Coles app.'); }      // "the list" until it's filled, then the trolley, then the order (22 Dec 2026: it went by all three at once)
 
 
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
@@ -1475,7 +1497,7 @@ function renderShopping(app) {
   var apps = S.orders.list.filter(function (o) { return String(o.order) !== '1'; });      // ordered in the Coles app, read back by the planner
   add(app, h('section', { class: 'card pad', 'aria-label': 'This week’s shop' },
     h('p', { class: 'sum' }, sh.paid != null ? null : h('small', null, 'About'), big, sh.paid != null ? h('small', { style: 'margin:0 0 0 7px' }, 'paid') : null),
-    h('dl', { class: 'ledger' }, [['Dinners', P.lines, P.dinnersCost], ['The usual', P.regs, P.regsCost], ['Added', P.asks.concat(P.other).filter(function (l) { return l.each != null; }), P.asksCost + P.otherCost], ['Not needed now', P.out, P.outCost], ['Delivery and the rest', sh.paid != null && sh.paid - P.total >= 1 ? [1] : [], (sh.paid || 0) - P.total]].map(function (x) {
+    h('dl', { class: 'ledger' }, [['Dinners', P.lines, P.dinnersCost], ['The usual', P.regs, P.regsCost], ['Added', P.asks.concat(P.other).filter(function (l) { return l.each != null; }), P.asksCost + P.otherCost], ['Not needed now', P.out, P.outCost], ['Bags and delivery', sh.paid != null && sh.paid - P.total >= 1 ? [1] : [], (sh.paid || 0) - P.total]].map(function (x) {
       return x[1].length || x[2] >= 0.5 ? h('div', null, h('dt', null, x[0]), h('dd', null, whole(x[2]))) : null;
     })),
     statBlock(st), actions(st), st.title ? null : h('p', { class: 'fine' }, st.text),
