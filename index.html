@@ -1844,9 +1844,9 @@ function recipeCard(r, onWeek, size) {
     h('div', { class: 'rm' }, mins(r.minutes) ? mins(r.minutes) + ' · ' : '', costLine(r)));
 }
 // What a dinner adds to this week's shop, the whole dinner (Code.gs recipeValues_: after what's at home, what the other
-// dinners buy and specials). The one value signal (19 Dec 2026): that price, in green when it's under $15 and leaves no
+// dinners buy and specials). The one value signal (19 Dec 2026): that price, in green when it's under $20 and leaves no
 // meat or fish over. It replaced a crossed-out price for buying every jar and pack new, which made all of them look cheap.
-var GOOD = 15;
+var GOOD = 20;
 function costOf(r) { return r.value ? r.value.week : null; }
 function good(r) { return r.value && r.value.week < GOOD && !overbuys(r); }
 function extra(v) { return v < .005 ? 'Nothing extra' : money(v); }      // a dinner that's all at home, or bought with other nights: "$0.00" read like a fault (24 Dec 2026)
