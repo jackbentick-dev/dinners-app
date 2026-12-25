@@ -1196,7 +1196,7 @@ function shopStep() {
   }
   // set up ahead, so the phone's question doesn't land in the middle of the first approval
   if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.',
-    also: w.tryIt ? h('a', { class: 'btn', href: w.tryIt, target: '_blank', rel: 'noopener' }, 'Try filling the trolley from here') : null,
+    also: w.tryIt ? h('a', { class: 'btn', href: w.tryIt, target: '_blank', rel: 'noopener' }, 'Test Coles: add milk, onions, honey') : null,
     undo: canAsk() ? ['Turn on notifications', function () { tellMe(true).then(function () { toast(hears() ? 'You’ll get a notification when the trolley’s ready.' : 'Notifications are off.'); render(); }); }] : null };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { icon: 'calendar', title: 'No dinners yet', text: 'The planner picks them on Friday morning, or choose your own below.' };
   var on = o && o.state === 'ordered' ? /^Ordered for ([^(]+)/.exec(o.detail || '') : null;
