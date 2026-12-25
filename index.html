@@ -1131,10 +1131,10 @@ function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 
 // what stopped a fill, in words for whoever is holding the phone, not for the computer it runs on
 function plainly(d) {
   d = String(d || '');
-  if (/needs you: sign in/i.test(d)) return 'Coles has signed out on the computer at home. Once ' + (S.who === 'p1' ? 'you’ve' : S.names.p1 + ' has') + ' signed in there, tap Try again.';
+  if (/needs you: sign in|login prompt/i.test(d)) return 'Coles has signed out on the computer at home. Once ' + (S.who === 'p1' ? 'you’ve' : S.names.p1 + ' has') + ' signed in there, tap Try again.';
+  if (/bot check|access denied|checking who/i.test(d)) return 'Coles stopped the trolley from filling. Try again a bit later.';
   var part = /^Part filled[^:]*: (\d+) items?/.exec(d);
   if (part) return 'It stopped after ' + part[1] + ' things. Tap Try again to add the rest.';
-  if (/bot check|access denied/i.test(d)) return 'Coles stopped the trolley from filling. Try again a bit later.';
   return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.').replace(/([^.!?])$/, '$1.');
 }
 // The Coles app itself on an iPhone (Apple's list says it opens this address; without the app it's the App Store's page for it).
