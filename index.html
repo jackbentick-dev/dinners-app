@@ -22,7 +22,7 @@
     else { var v = JSON.parse(localStorage.getItem('dinners-api') || 'null'); if (v) { s = v.s; k = v.k; } }
   } catch (e) { /* private mode */ }
   if (s && k) window.DINNERS_API = { s: s, k: k };
-  window.DINNERS_PUSH = '';                     // who may send this phone "trolley ready": the public half of the key (push.mjs)
+  window.DINNERS_PUSH = 'BJoTS0vp9FjR8KuCHxm_t8rT7IZKGhBBPRxyLgCdwG9oNxf6cXYt5HYqMbSAfW8A0XFdhu_1JWyXwHLwJ-dCrVE';                     // who may send this phone "trolley ready": the public half of the key (push.mjs)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   // What an iPhone shows while the app opens from its icon: the app's own ground, light or dark, not a white flash. iOS takes a picture
   // exactly the phone's size when the icon is added, so it's drawn here, while the page is still in Safari.
