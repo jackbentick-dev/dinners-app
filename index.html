@@ -22,6 +22,7 @@
     else { var v = JSON.parse(localStorage.getItem('dinners-api') || 'null'); if (v) { s = v.s; k = v.k; } }
   } catch (e) { /* private mode */ }
   if (s && k) window.DINNERS_API = { s: s, k: k };
+  window.DINNERS_PUSH = '';                     // who may send this phone "trolley ready": the public half of the key (push.mjs)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   // What an iPhone shows while the app opens from its icon: the app's own ground, light or dark, not a white flash. iOS takes a picture
   // exactly the phone's size when the icon is added, so it's drawn here, while the page is still in Safari.
@@ -1035,6 +1036,35 @@ function approveAndFill() {
   var w = S.week, me = S.who, other = me === 'p1' ? 'p2' : 'p1';
   act(call('setApproval', true), w.holds[other] ? 'Approved. ' + S.names[other] + ' asked to hold, so the trolley fills once they approve too.'
     : 'Approved. The trolley fills ' + fillWhen() + '; nothing’s ordered until you check out.');
+  tellMe(true);
+}
+// "Trolley ready", on the phone of whoever asked for it (25 Dec 2026: Coles holds the slot for about two hours, and only one of them was told). The phone
+// asks them once, on the tap that fills it, and no is no. The message comes from the computer that did the filling (push.mjs).
+var PUSH = window.DINNERS_PUSH || '';
+function canTell() { return !!(API && PUSH && window.Notification && window.PushManager && navigator.serviceWorker); }
+function canAsk() { return canTell() && Notification.permission === 'default'; }
+function hears() { try { return canTell() && Notification.permission === 'granted' && !!localStorage.getItem('dinners-push'); } catch (e) { return false; } }
+function tellMe(ask) {
+  if (!canTell() || Notification.permission === 'denied' || !ask && Notification.permission !== 'granted') return Promise.resolve();
+  var mark = PUSH + ' ' + API.k + ' ', KEPT = 'dinners-push';
+  return (Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission()).then(function (said) {
+    if (said !== 'granted') return;
+    return navigator.serviceWorker.ready.then(function (r) {
+      return r.pushManager.getSubscription().then(function (s) {                // one made for an older key is no use
+        var was = localStorage.getItem(KEPT);
+        return s && was && was.indexOf(PUSH + ' ') !== 0 ? s.unsubscribe().then(function () { return null; }) : s;
+      }).then(function (s) {
+        var raw = atob(PUSH.replace(/-/g, '+').replace(/_/g, '/')), key = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i);
+        return s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      });
+    }).then(function (s) {
+      var j = s.toJSON();
+      if (localStorage.getItem(KEPT) === mark + j.endpoint) return;
+      return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: 'setPush', args: [j.endpoint, j.keys.p256dh, j.keys.auth] }) })
+        .then(function (a) { return a.json(); }).then(function (a) { if (a.error) throw new Error(a.error); localStorage.setItem(KEPT, mark + j.endpoint); if (S) render(); });
+    });
+  }).catch(function (e) { woe('notifications: ' + e.message); });              // the app still says it when it's opened
 }
 // When the trolley fill next looks for work: every half hour, 7am to 8:30pm, Friday to Sunday (the Mac task
 // coles-trolley-fill, MAC.md). The screen says when, not who (21 Dec 2026: "the Mac", "when it's awake" read as unreliable).
@@ -1078,9 +1108,11 @@ function fillWhen() { return homeOff() ? 'once the computer at home is open' : w
 // It writes when it started, and a week's shop takes it about 25 minutes. "Come back in about 15 minutes" was said again at every look (24 Dec 2026)
 function fillBy(last) {
   var m = /^Started (\d{4}-\d\d-\d\d) (\d?\d):(\d\d)/.exec(String(last.detail || ''));
-  if (!m) return 'Come back in about 15 minutes to check out.';
+  if (!m) return hears() ? 'You’ll get a notification when it’s ready, in about 15 minutes.' : 'Come back in about 15 minutes to check out.';
   var d = new Date(Math.ceil((Date.parse(m[1] + 'T' + ('0' + m[2]).slice(-2) + ':' + m[3]) + 25 * 6e4) / 3e5) * 3e5), h = d.getHours(), n = d.getMinutes();
-  return d <= there() ? 'It’s taking longer than usual. Look again in 15 minutes.' : 'Come back at about ' + (h % 12 || 12) + (n ? ':' + (n < 10 ? '0' : '') + n : '') + (h < 12 ? 'am' : 'pm') + ' to check out.';
+  if (d <= there()) return 'It’s taking longer than usual. ' + (hears() ? 'You’ll get a notification when it’s ready.' : 'Look again in 15 minutes.');
+  var at = 'at about ' + (h % 12 || 12) + (n ? ':' + (n < 10 ? '0' : '') + n : '') + (h < 12 ? 'am' : 'pm');
+  return hears() ? 'You’ll get a notification when it’s ready, ' + at + '.' : 'Come back ' + at + ' to check out.';
 }
 function weekWords() { return S.week.opens ? 'the ' + weekTitle().replace(/^W/, 'w') : 'next week'; }
 // what stopped a fill, in words for whoever is holding the phone, not for the computer it runs on
@@ -1139,8 +1171,8 @@ function shopStep() {
   // checked out" never showed after a real fill)
   var o = ((S.orders && S.orders.list) || []).filter(function (x) { return String(x.order) === '1' && /^(ordered|delivered|cancelled)$/.test(x.state); })[0];
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
-  function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); }); }
-  function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); }); }
+  function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); tellMe(true); }); }
+  function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); tellMe(true); }); }
   // the day it opens, and the planner hasn't got there yet (it tries again at 10am, 2pm and 6pm): not "opens Friday", on that Friday
   if (!w.built && weekOff()) return { icon: 'calendar', title: 'No dinners this week', text: w.start > S.today ? 'Every night’s off, so there’s no shop. Choose a dinner if that changes, or get what you need in the Coles app.' : 'The next ones are picked on Friday morning.' };
   if (w.opens && w.start > S.today && Date.parse(w.start + 'T00:00:00Z') - Date.parse(S.today + 'T00:00:00Z') <= 3 * 864e5) {
@@ -1149,7 +1181,9 @@ function shopStep() {
       : next ? { icon: 'clock', title: 'Nearly ready', text: 'The planner still has the last of next week’s dinners to choose. ' + next.replace('The planner', 'It') }
       : { icon: 'clock', tone: 'warn', title: 'It’s too late for Monday’s delivery', text: 'The planner didn’t get to it this weekend. Get what you need this week in the Coles app; the next dinners are picked on Friday.' };
   }
-  if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.' };
+  // set up ahead, so the phone's question doesn't land in the middle of the first approval
+  if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.',
+    undo: canAsk() ? ['Turn on notifications', function () { tellMe(true).then(function () { toast(hears() ? 'You’ll get a notification when the trolley’s ready.' : 'Notifications are off.'); render(); }); }] : null };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { icon: 'calendar', title: 'No dinners yet', text: 'The planner picks them on Friday morning, or choose your own below.' };
   var on = o && o.state === 'ordered' ? /^Ordered for ([^(]+)/.exec(o.detail || '') : null;
   if (o && (o.state === 'delivered' || o.state === 'ordered' && been(on && on[1]))) return { icon: 'done', tone: 'ok', title: 'Delivered', text: '' };
@@ -1172,7 +1206,7 @@ function shopStep() {
     if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + look, also: paid, short: 'Check out',
       act: h('a', { class: 'btn primary', href: COLES, target: '_blank', rel: 'noopener' }, 'Check out at Coles') };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
-      : { icon: 'clock', title: 'Getting a delivery slot', text: watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
+      : { icon: 'clock', title: 'Getting a delivery slot', text: hears() ? 'You’ll get a notification when it’s booked.' : watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
     if (sa.last && sa.last.status === 'stopped') return { icon: 'alert', tone: 'warn', title: 'The delivery slot wasn’t booked', text: 'It stopped part way. Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
@@ -1187,8 +1221,8 @@ function shopStep() {
     : homeOff() ? { icon: 'clock', tone: 'warn', title: half ? 'The trolley stopped part way' : 'Approved, but it can’t fill yet', text: wakeIt() + (half ? ' and it carries on' : ' and the trolley fills') + ' within half an hour.', undo: takeBack }
     : half ? { icon: 'clock', tone: 'warn', title: 'The trolley stopped part way', text: 'It carries on ' + fillWhen() + '.', undo: takeBack }
     : lateFill(f.last) ? { icon: 'clock', tone: 'warn', title: 'The trolley hasn’t filled yet', text: 'It tries again ' + fillWhen() + '.', undo: takeBack }
-      : { icon: 'done', tone: 'ok', title: 'Approved', text: watching() ? 'The trolley starts filling in a minute or two. Come back in about 20 minutes to check out.'
-        : 'The trolley fills ' + fillWhen() + '. Come back after that to check out; you can still change things until then.', undo: takeBack };
+      : { icon: 'done', tone: 'ok', title: 'Approved', text: watching() ? 'The trolley starts filling in a minute or two. ' + (hears() ? 'You’ll get a notification when it’s ready, in about 20 minutes.' : 'Come back in about 20 minutes to check out.')
+        : 'The trolley fills ' + fillWhen() + '. ' + (hears() ? 'You’ll get a notification when it’s ready' : 'Come back after that to check out') + '; you can still change things until then.', undo: takeBack };
   if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { icon: 'alert', tone: 'warn', title: 'The trolley isn’t full yet', text: plainly(f.last.detail), act: f.can ? fill('Try again') : null, undo: takeBack };
   if (w.ready) return { icon: 'done', tone: 'ok', title: 'Approved', text: f.can ? '' : 'The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, undo: takeBack };
   // only whoever held it can let it go ahead: the other one's approval wouldn't fill it, so they aren't offered it
@@ -2557,6 +2591,7 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 document.addEventListener('touchstart', function () { /* iPhone: rows and buttons only show they're pressed once the page listens for touches */ }, { passive: true });
 window.addEventListener('online', function () { hurry(); load(); });             // back in signal: the week as it is now
 load();
+setTimeout(function () { tellMe(false); }, 6000);      // a phone's address for notifications changes now and then
 </script>
 </body>
 </html>

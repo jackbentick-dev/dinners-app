@@ -1,6 +1,6 @@
 // Dinners home-screen app: keeps the screen itself on the phone so it opens instantly and without signal.
 // The week's state is not cached here: the page keeps the last one it saw (localStorage) and asks the script for news.
-var CACHE = 'dinners-d24ba7d8a4';
+var CACHE = 'dinners-6631fc6692';
 var DISHES = 'dinners-dishes';   // dinner photos: kept across updates of the app
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
@@ -11,6 +11,15 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== DISHES; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
+});
+// "Trolley ready", from push.mjs: shown, and a tap on it opens the app
+self.addEventListener('push', function (e) {
+  var m = {}; try { m = e.data.json(); } catch (x) { /* shown all the same: iPhones stop a page that's sent something and shows nothing */ }
+  e.waitUntil(self.registration.showNotification(m.t || 'Dinners', { body: m.b || '', icon: 'icon-192.png', tag: 'trolley', renotify: true }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (open) { return open.length ? open[0].focus() : self.clients.openWindow('./'); }));
 });
 self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
