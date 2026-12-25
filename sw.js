@@ -1,11 +1,12 @@
 // Dinners home-screen app: keeps the screen itself on the phone so it opens instantly and without signal.
 // The week's state is not cached here: the page keeps the last one it saw (localStorage) and asks the script for news.
-var CACHE = 'dinners-7f38b9de04';
+var CACHE = 'dinners-761fa9b654';
 var DISHES = 'dinners-dishes';   // dinner photos: kept across updates of the app
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  // from the site itself: GitHub lets a phone keep a page for ten minutes, and a new version mustn't be made of the old one's (25 Dec 2026)
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
@@ -25,7 +26,7 @@ self.addEventListener('fetch', function (e) {
   var req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
   if (req.mode === 'navigate') {                       // the page: newest when there's signal, the kept copy when there's none or it's slow
-    var net = fetch(req).then(function (r) {
+    var net = fetch(url.origin + url.pathname, { cache: 'no-cache' }).then(function (r) {      // asked for each time it's opened, without the private part of the link
       if (!r.ok) return caches.match('index.html').then(function (hit) { return hit || r; });      // never an error page over the app
       var copy = r.clone(); return caches.open(CACHE).then(function (c) { return c.put('index.html', copy); }).then(function () { return r; }, function () { return r; });
     });

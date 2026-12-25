@@ -1046,10 +1046,12 @@ function canAsk() { return canTell() && Notification.permission === 'default'; }
 function hears() { try { return canTell() && Notification.permission === 'granted' && !!localStorage.getItem('dinners-push'); } catch (e) { return false; } }
 function tellMe(ask) {
   if (!canTell() || Notification.permission === 'denied' || !ask && Notification.permission !== 'granted') return Promise.resolve();
-  var mark = PUSH + ' ' + API.k + ' ', KEPT = 'dinners-push';
+  var mark = PUSH + ' ' + API.k + ' ', KEPT = 'dinners-push', at = '', slow = 0;
   return (Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission()).then(function (said) {
-    if (said !== 'granted') return;
+    if (said !== 'granted') { woe('notifications: ' + said); return; }
+    at = 'waiting for its helper'; slow = setTimeout(function () { woe('notifications: still ' + at + ' after 20 seconds'); }, 2e4);
     return navigator.serviceWorker.ready.then(function (r) {
+      at = 'signing up';
       return r.pushManager.getSubscription().then(function (s) {                // one made for an older key is no use
         var was = localStorage.getItem(KEPT);
         return s && was && was.indexOf(PUSH + ' ') !== 0 ? s.unsubscribe().then(function () { return null; }) : s;
@@ -1059,12 +1061,19 @@ function tellMe(ask) {
         return s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       });
     }).then(function (s) {
-      var j = s.toJSON();
+      var j = s.toJSON(); at = 'being saved';
       if (localStorage.getItem(KEPT) === mark + j.endpoint) return;
       return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: 'setPush', args: [j.endpoint, j.keys.p256dh, j.keys.auth] }) })
         .then(function (a) { return a.json(); }).then(function (a) { if (a.error) throw new Error(a.error); localStorage.setItem(KEPT, mark + j.endpoint); if (S) render(); });
     });
-  }).catch(function (e) { woe('notifications: ' + e.message); });              // the app still says it when it's opened
+  }).catch(function (e) { woe('notifications: ' + e.message); }).then(function () { clearTimeout(slow); });      // the app still says it when it's opened
+}
+// How a phone stands on them, written to the App log when it changes: "Nothing came" (25 Dec 2026), and the log couldn't say why
+function standing() {
+  if (!API || !PUSH || !navigator.standalone) return;
+  var now = canTell() ? Notification.permission : 'not on this phone, no ' + ['Notification', 'PushManager'].filter(function (x) { return !window[x]; }).join(' or ');
+  try { if (localStorage.getItem('dinners-standing') === now) return; localStorage.setItem('dinners-standing', now); } catch (e) { return; }
+  woe('notifications: ' + (now === 'default' ? 'not answered yet' : now));
 }
 // When the trolley fill next looks for work: every half hour, 7am to 8:30pm, Friday to Sunday (the Mac task
 // coles-trolley-fill, MAC.md). The screen says when, not who (21 Dec 2026: "the Mac", "when it's awake" read as unreliable).
@@ -2568,12 +2577,27 @@ function load() {
 // Left open, it keeps itself up to date (23 Dec 2026: the trolley had filled, and the screen said "Filling" until she left the app and
 // came back): every minute while the trolley or a slot is on its way, else every ten. Not under a sheet, a picker or something half typed.
 function busyShop(s) { return !!((s.fill && s.fill.pending && s.week.ready) || (s.slotAsk && s.slotAsk.pending)); }
-function freshen(most) {
+function inHand() {
   var el = document.activeElement, c = document.body.classList;
-  if (!API || !S || document.hidden || load.on || going.length || flying || edits.length || Object.keys(unsent).length || c.contains('open') || c.contains('editing') || (el && /^(INPUT|SELECT)$/.test(el.tagName))) return;
-  if (Date.now() - Math.max(gotAt, load.at || 0) > (most || (busyShop(S) ? 6e4 : 6e5))) load();
+  return !!(flying || edits.length || Object.keys(unsent).length || c.contains('open') || c.contains('editing') || (el && /^(INPUT|SELECT)$/.test(el.tagName)));
+}
+function freshen(most) {
+  swap();
+  if (!API || !S || document.hidden || load.on || going.length || inHand()) return;
+  if (Date.now() - Math.max(gotAt, load.at || 0) > (most || (busyShop(S) ? 6e4 : 6e5))) { newest(); load(); }
 }
 setInterval(freshen, 15000);
+// Tapping the icon only brings back the page that's open, however old (25 Dec 2026: a new version's button never showed on the phone it was for). So each
+// time it asks for the week it asks for a newer app too. Its helper (sw.js) fetches that and takes over, and the page opens again as the new one: as
+// they come back to it, or half a minute after the last touch. Never over a recipe, a sheet, something half typed or a save on its way.
+var newer = false, touched = 0, helper = API && navigator.serviceWorker;
+function newest() { if (helper && helper.controller) helper.getRegistration().then(function (r) { return r && r.update(); }).catch(function () { /* no signal: next time */ }); }
+function swap() {
+  if (!newer || document.hidden || reading || inHand() || going.some(function (g) { return g.save; }) || Date.now() - touched < 3e4) return;
+  newer = false; location.reload();
+}
+if (helper && helper.controller) helper.addEventListener('controllerchange', function () { newer = true; swap(); });
+document.addEventListener('pointerdown', function () { touched = Date.now(); }, { passive: true, capture: true });
 // it can't be reached: said over the week as it was last read, or on its own if there's none
 function trouble(what) {
   if (S) { if (offline !== what) { offline = what; render(); } return; }
@@ -2587,11 +2611,11 @@ if (API) try {                                       // open instantly on the la
 } catch (e) { /* no saved state */ }
 // saves made just before the app was last closed, and never answered
 if (API) outbox().forEach(function (x) { if (Date.now() - x.at < 216e5) act(inLane(x), null); else outbox(x, false); });
-document.addEventListener('visibilitychange', function () { if (document.hidden) return; textSize(); hurry(); if (!sheetFor) load(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) return; touched = 0; swap(); newest(); textSize(); hurry(); if (!sheetFor) load(); });
 document.addEventListener('touchstart', function () { /* iPhone: rows and buttons only show they're pressed once the page listens for touches */ }, { passive: true });
 window.addEventListener('online', function () { hurry(); load(); });             // back in signal: the week as it is now
 load();
-setTimeout(function () { tellMe(false); }, 6000);      // a phone's address for notifications changes now and then
+setTimeout(function () { standing(); tellMe(false); }, 6000);      // a phone's address for notifications changes now and then
 </script>
 </body>
 </html>
