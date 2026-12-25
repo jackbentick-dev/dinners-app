@@ -1139,14 +1139,22 @@ function plainly(d) {
 }
 // The Coles app itself on an iPhone (Apple's list says it opens this address; without the app it's the App Store's page for it).
 // The website, which it opened before 23 Dec 2026, wants signing in to.
-var COLES = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'https://links.coles.com.au/' : 'https://www.coles.com.au/';
+var IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent), COLES = IPHONE ? 'https://links.coles.com.au/' : 'https://www.coles.com.au/';
+// One page of theirs, in the Coles app on an iPhone: the address behind "Open in app" on their phone site (COLES.md, Links into the
+// Coles app; 26 Dec 2026). Anywhere else, the page itself.
+function inColes(url, what) { return IPHONE ? 'https://applink.coles.com.au?cid=cusp:open-in-app' + (what || '') + ':open-cta&url=' + encodeURIComponent(url) : url; }
+// it's on its way today: where the van is, one tap from here
+function track() { return h('a', { class: 'btn', href: inColes('https://www.coles.com.au/account/orders?status=active', ':delivery-tracker'), target: '_blank', rel: 'noopener' }, 'Track it'); }
 // The morning it was coming on has gone (when: "Mon 18 Jan, 8am to 11am"), so it's here. The orders are only read that evening, and
 // if they weren't it said "It arrives Mon 18 Jan" until the Friday (24 Dec 2026).
 function been(when) {
-  var m = /(\d{1,2}) ([A-Z][a-z]{2})(?:.* to (\d{1,2})(?::\d\d)?([ap])m)?/.exec(when || '') || [], s = S.week.start, mo = m[2] ? 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2]) / 3 : -1;
-  var d = mo < 0 ? new Date(s + 'T00:00:00') : new Date(+s.slice(0, 4) + (mo === 0 && s.slice(5, 7) === '12' ? 1 : 0), mo, +m[1]);
-  d.setHours((m[3] ? m[3] % 12 + (m[4] === 'p' ? 12 : 0) : 12) + 2);
+  var m = /\d [A-Z][a-z]{2}.* to (\d{1,2})(?::\d\d)?([ap])m/.exec(when || ''), d = dueDay(when);
+  d.setHours((m ? m[1] % 12 + (m[2] === 'p' ? 12 : 0) : 12) + 2);
   return there() >= d;
+}
+function dueDay(when) {              // the day that is, and this Monday if it doesn't say
+  var m = /(\d{1,2}) ([A-Z][a-z]{2})/.exec(when || ''), s = S.week.start, mo = m ? 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[2]) / 3 : -1;
+  return mo < 0 ? new Date(s + 'T00:00:00') : new Date(+s.slice(0, 4) + (mo === 0 && s.slice(5, 7) === '12' ? 1 : 0), mo, +m[1]);
 }
 // "The planner tries again at about 2pm.", or '' when that isn't before Friday: every check from Friday to Sunday plans the week if
 // nobody has (CLOUD.md), and one takes about ten minutes
@@ -1195,12 +1203,14 @@ function shopStep() {
       : { icon: 'clock', tone: 'warn', title: 'It’s too late for Monday’s delivery', text: 'The planner didn’t get to it this weekend. Get what you need this week in the Coles app; the next dinners are picked on Friday.' };
   }
   // set up ahead, so the phone's question doesn't land in the middle of the first approval
-  if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.',
-    also: w.tryIt ? h('a', { class: 'btn', href: w.tryIt, target: '_blank', rel: 'noopener' }, 'Test Coles: add milk, onions, honey') : null,
+  if (w.opens && w.start > S.today) return { icon: 'calendar', title: 'Opens ' + w.opens, text: 'The planner fills the other nights then, with that week’s specials. Approve it from then.' + (w.tryIt ? ' Each test adds milk, onions and honey to the Coles trolley.' : ''),
+    also: w.tryIt ? [IPHONE ? ['Test 1: in the Coles app', inColes(w.tryIt)] : 0, ['Test 2: on Coles’ website', w.tryIt]].filter(Boolean).map(function (x) { return h('a', { class: 'btn', href: x[1], target: '_blank', rel: 'noopener' }, x[0]); }) : null,
     undo: canAsk() ? ['Turn on notifications', function () { tellMe(true).then(function () { toast(hears() ? 'You’ll get a notification when the trolley’s ready.' : 'Notifications are off.'); render(); }); }] : null };
   if (!w.built && !w.nights.some(function (n) { return n.recipe; })) return { icon: 'calendar', title: 'No dinners yet', text: 'The planner picks them on Friday morning, or choose your own below.' };
   var on = o && o.state === 'ordered' ? /^Ordered for ([^(]+)/.exec(o.detail || '') : null;
   if (o && (o.state === 'delivered' || o.state === 'ordered' && been(on && on[1]))) return { icon: 'done', tone: 'ok', title: 'Delivered', text: '' };
+  var from = on && /, (.+) to (\S+)/.exec(on[1]);
+  if (from && dueDay(on[1]).toDateString() === there().toDateString()) return { icon: 'done', tone: 'ok', title: 'Arriving today', text: 'Between ' + from[1] + ' and ' + from[2] + '.', also: track() };
   if (o && o.state === 'ordered') { return { icon: 'done', tone: 'ok', title: 'Ordered', text: on ? 'It arrives ' + on[1].trim() + '.' : cap(o.detail || 'It’s on its way') + '.' }; }
   // she checked out, which the planner only sees when it next reads the Coles orders (Monday evening): until then she says so
   // (22 Dec 2026: it went on asking her to check out, then to book the slot again, all weekend)
@@ -1218,7 +1228,7 @@ function shopStep() {
   // checked out once Monday morning had closed: it comes when they said, which the orders will tell, and must have a day and a half on
   if (!o && w.built && said && said.qty === 0 && said.late) return there() - Date.parse(said.when.slice(0, 16).replace(' ', 'T')) > 36 * 36e5 ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] }
     : { icon: 'done', tone: 'ok', title: 'Ordered', text: 'It arrives in the slot you picked.', undo: ['I haven’t checked out yet', told(false)] };
-  if (!o && w.built && said && said.qty === 0) return been(w.slotWas) ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] } : { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.' + (toShut() > 0 ? ' You can change the order in the Coles app until ' + byThen() + '.' : ''), undo: ['I haven’t checked out yet', told(false)] };
+  if (!o && w.built && said && said.qty === 0) return been(w.slotWas) ? { icon: 'done', tone: 'ok', title: 'Delivered', text: '', undo: ['It didn’t come', no] } : { icon: 'done', tone: 'ok', title: S.today === w.start ? 'Arriving today' : 'Ordered', text: S.today === w.start ? (when ? 'Between ' + when[1] + ' and ' + when[2] + '.' : 'This morning.') : 'It arrives ' + (w.slotWas || 'Monday morning') + '.' + (toShut() > 0 ? ' You can change the order in the Coles app until ' + byThen() + '.' : ''), also: S.today === w.start ? track() : null, undo: ['I haven’t checked out yet', told(false)] };
   var paid = w.built && !o ? h('button', { class: 'btn', type: 'button', onclick: told(true, true) }, 'I’ve checked out') : null;
   if (o && o.state === 'cancelled') return { icon: 'alert', tone: 'warn', title: 'Cancelled at Coles', text: cap(o.detail || '') };
   if (w.built) {
