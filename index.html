@@ -1135,7 +1135,7 @@ function plainly(d) {
   var part = /^Part filled[^:]*: (\d+) items?/.exec(d);
   if (part) return 'It stopped after ' + part[1] + ' things. Tap Try again to add the rest.';
   if (/bot check|access denied/i.test(d)) return 'Coles stopped the trolley from filling. Try again a bit later.';
-  return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.');
+  return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.').replace(/([^.!?])$/, '$1.');
 }
 // The Coles app itself on an iPhone (Apple's list says it opens this address; without the app it's the App Store's page for it).
 // The website, which it opened before 23 Dec 2026, wants signing in to.
@@ -1246,7 +1246,14 @@ function shopStep() {
     if (sa.last && sa.last.status === 'stopped') return { icon: 'alert', tone: 'warn', title: 'The delivery slot wasn’t booked', text: 'It stopped part way. Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     var free = sa.last && sa.last.status === 'no slot' && /delivers free from (\$\d+)/.exec(sa.last.detail);
     if (free) return { icon: 'alert', tone: 'warn', title: 'No free delivery slot', text: 'Coles delivers free from ' + free[1] + '. Add a few things, or pay for a slot when you check out.' + look, act: go, also: paid, short: 'Check out' };
-    if (sa.last && sa.last.status === 'no slot') return { icon: 'alert', tone: 'warn', title: 'No Monday morning slot was free', text: 'Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
+    // the real reason: it said none was free whatever it was (26 Dec 2026)
+    if (sa.last && sa.last.status === 'no slot') {
+      var why = String(sa.last.detail || '');
+      if (/trolley is empty/i.test(why)) return { icon: 'alert', tone: 'warn', title: 'The Coles trolley is empty', text: 'If it’s been paid for, say so here and it’s done.', act: btn('I’ve checked out', told(true, true)), short: 'Checked out' };
+      if (/being changed/.test(why)) return { icon: 'alert', tone: 'warn', title: 'An order’s being changed at Coles', text: 'Check it out again there to finish.', act: go, also: paid, short: 'Check out' };
+      return { icon: 'alert', tone: 'warn', title: /no free|has no delivery slots/.test(why) ? 'No Monday morning slot was free' : 'The delivery slot wasn’t booked',
+        text: (/needs you: sign in/i.test(why) ? plainly(why) + ' Or' : 'Try again, or') + ' pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
+    }
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
       text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app ' + (toShut() < 150 ? 'by ' + byThen() : 'within two hours') + '.' + look,
       act: sa.can ? book(w.slotGone ? 'Get the slot back' : 'Get a slot') : null, also: paid };
