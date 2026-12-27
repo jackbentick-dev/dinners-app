@@ -39,16 +39,24 @@
 <meta name="referrer" content="no-referrer">
 <style>
 /* One hue (the brand green), one typeface (the phone's own, at the text size set on the phone), hairlines rather than
-   boxes. Cards 16, controls 12, photos 10. Light and dark follow the phone. Every colour is a token below. */
+   boxes. Light and dark follow the phone. Every colour is a token below.
+   Text: 2 the shop's total, 1.625 a screen's title, 1.1875 a heading, 1 what you read first, .9375 sentences and prices,
+   .875 what's under a name, .75 a tag, 11px the tabs; 1.0625 only in the method, read from across a bench. Names are 500,
+   headings and what's pressed 600.
+   Corners: cards and sheets 16, controls and dinner photos 12, small photos 8, tags 6.
+   Filled green is the one thing to press, a tick that's on, or a half-price flag. What's chosen from a few is tinted and outlined,
+   never filled. */
 :root {
   color-scheme: light dark;
   --ground: #f3f4f1;
   --surface: #ffffff;
   --raised: #ffffff;
+  --thumb: #ffffff;
   --over: #ffffff;
   --fill: #eff0ec;
   --fill-on: #e2e4de;
   --press: rgba(23, 28, 20, .05);
+  --hover: rgba(23, 28, 20, .025);
   --line: rgba(23, 28, 20, .14);
   --edge: rgba(23, 28, 20, .09);
   --control: #8e9288;
@@ -60,9 +68,9 @@
   --on-cta: #ffffff;
   --soft: #ebf4ef;
   --soft-line: rgba(20, 108, 82, .2);
+  --chosen: #deeae5;
   --warn: #7c4708;
   --warn-soft: #fcf1df;
-  --bad: #a52a1e;
   --scrim: rgba(14, 17, 12, .42);
   --bar: rgba(251, 251, 249, .93);
   --toast: #262922;
@@ -77,10 +85,12 @@
     --ground: #000000;
     --surface: #191b18;
     --raised: #1f211e;
+    --thumb: #565b51;
     --over: #2b2e29;
     --fill: #2a2d28;
     --fill-on: #383c35;
     --press: rgba(255, 255, 255, .06);
+    --hover: rgba(255, 255, 255, .03);
     --line: rgba(255, 255, 255, .15);
     --edge: rgba(255, 255, 255, .07);
     --control: #6f7368;
@@ -91,9 +101,9 @@
     --cta-on: #17694f;
     --soft: #12241c;
     --soft-line: rgba(102, 208, 168, .22);
+    --chosen: #22372d;
     --warn: #f0b964;
     --warn-soft: #2d2212;
-    --bad: #ff9184;
     --scrim: rgba(0, 0, 0, .6);
     --bar: rgba(20, 22, 19, .93);
     --toast: #ecefe8;
@@ -106,7 +116,9 @@
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) { :root { --line: rgba(255, 255, 255, .45); --edge: rgba(255, 255, 255, .45); --muted: #cfd2c8; } }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { font-size: 16px; background: var(--ground); -webkit-text-size-adjust: 100%; }
+html { font-size: 16px; background: var(--ground); -webkit-text-size-adjust: 100%;
+  scroll-padding: 12px 0 calc(var(--tabs) + env(safe-area-inset-bottom) + 12px); }                    /* what a keyboard moves to stops clear of the bars, not under them */
+html:has(.docked) { scroll-padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 84px); }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }     /* iPhone: the text size chosen in Settings (kept between 15 and 21 by the script) */
 body { margin: 0; background: var(--ground); color: var(--text);
   font: 400 1rem/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
@@ -133,13 +145,16 @@ main[data-tab="recipes"] { max-width: 1080px; }
 .docked main { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 96px); }
 .head { padding: 2px 4px 2px; }
 * + .head { margin-top: 14px; }
-h1, h2.title { font-size: 1.8125rem; font-weight: 700; line-height: 1.14; letter-spacing: -.022em; text-wrap: balance; }
+h1 { font-size: 1.625rem; font-weight: 700; line-height: 1.16; letter-spacing: -.021em; text-wrap: balance; }
 .sub { margin-top: 4px; color: var(--muted); font-size: .9375rem; }
-.sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 14px 4px -2px; }
+.sec { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 14px 4px -2px; }
 h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: -.014em; text-wrap: balance; }
 .meta { flex: none; font-size: .875rem; color: var(--muted); }
 .fine { font-size: .875rem; color: var(--muted); line-height: 1.4; text-wrap: pretty; }
-.empty { color: var(--muted); font-size: .9375rem; }
+.ln-t, .nav .t, .n-meta, .rt, .pick .m { text-wrap: balance; }                               /* a row's second line never holds one word, or starts with a dot */
+.empty { padding: 8px 4px; color: var(--muted); font-size: .9375rem; }
+.sbody .empty { padding: 24px 16px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }      /* only for a screen reader */
 
 .card { position: relative; background: var(--surface); border: .5px solid var(--edge); border-radius: 16px; min-width: 0; overflow: hidden; }
 .pad { padding: 16px; }
@@ -156,11 +171,9 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .actions.two { grid-template-columns: 1fr 1fr; }
 .link { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 4px; border: 0; background: none; color: var(--brand); font-weight: 600; font-size: .9375rem; text-decoration: none; transition: opacity .12s ease; }
 .link:active { opacity: .5; }
-.link.inline { display: inline; min-height: 0; min-width: 0; padding: 11px 0; margin: -11px 0; font-size: inherit; }
 .iconbtn { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--fill); color: var(--muted); position: relative; }
 .iconbtn::after { content: ""; position: absolute; inset: -6px; }                 /* 44 to the thumb */
 .iconbtn:active { background: var(--fill-on); }
-@media (hover: hover) { .link:hover { text-decoration: underline; text-underline-offset: 3px; } .btn:not(.primary):hover, .iconbtn:hover { background: var(--fill-on); } .btn.primary:hover { background: var(--cta-on); } }
 .pill { display: inline-block; flex: none; white-space: nowrap; font-size: .75rem; font-weight: 600; line-height: 1.375rem; padding: 0 8px; border-radius: 6px; background: var(--fill); color: var(--muted); }
 .pill.ok { background: var(--soft); color: var(--brand); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
@@ -201,7 +214,6 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .nav b { display: block; font-weight: 500; line-height: 1.25; }
 .nav .t span { display: block; font-size: .875rem; color: var(--muted); margin-top: 1px; }
 .nav .v { color: var(--text); font-variant-numeric: tabular-nums; }
-.nav .v.quiet { color: var(--muted); font-size: .9375rem; }
 .nav > .ic { width: 1.125rem; height: 1.125rem; color: var(--control); }
 .nav + .in, .foot-nav { border-top: .5px solid var(--line); }
 
@@ -212,6 +224,7 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .stat.warn > .ic { color: var(--warn); }
 .stat b { font-weight: 600; line-height: 1.3; }
 .stat p { grid-column: 2; font-size: .9375rem; color: var(--muted); line-height: 1.4; text-wrap: pretty; }
+.stat .link { grid-column: 2; justify-self: start; min-height: 40px; margin: -4px 0 -8px; padding: 0; }
 
 /* the week, all of it on one screen: photo, day, dinner, then time and price with Swap at the end of the line */
 .hit { position: absolute; z-index: 0; inset: 0; border: 0; background: none; transition: background-color .12s ease; }
@@ -221,11 +234,11 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .night { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 0 14px; align-items: center; min-height: 96px; padding: 12px 16px; }
 .night > * { position: relative; z-index: 1; pointer-events: none; }
 .night > .hit { position: absolute; z-index: 0; pointer-events: auto; }
-.n-pic { width: 72px; height: 72px; border-radius: 10px; overflow: hidden; background: var(--fill); display: grid; place-items: center; color: var(--muted); }
+.n-pic { width: 72px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--fill); display: grid; place-items: center; color: var(--muted); }
 .n-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .n-text { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; }
-.n-day { grid-column: 1 / -1; font-size: .8125rem; font-weight: 600; color: var(--muted); line-height: 1.3; }
-.n-title { grid-column: 1 / -1; font-weight: 600; line-height: 1.25; letter-spacing: -.004em; margin: 1px 0 2px; text-wrap: pretty; }
+.n-day { grid-column: 1 / -1; font-size: .875rem; color: var(--muted); line-height: 1.3; }
+.n-title { grid-column: 1 / -1; font-weight: 500; line-height: 1.25; margin: 1px 0 2px; text-wrap: pretty; }
 .n-meta { font-size: .875rem; color: var(--muted); line-height: 1.35; }
 .n-act { position: relative; pointer-events: auto; min-height: 0; min-width: 0; padding: 0; line-height: 1.35; }
 .n-act::after { content: ""; position: absolute; inset: -14px -14px -12px -18px; }                 /* 44 to the thumb */
@@ -234,14 +247,16 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .blank .n-day, .blank .n-title { grid-column: 1; }
 .blank .n-title { font-weight: 400; color: var(--muted); margin: 0; }
 .blank .n-act { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
-.night.now .n-day { color: var(--brand); }
+.offer .pad { padding-top: 2px; }
+.offer ~ .card .btn.primary { background: var(--fill); color: var(--text); }                 /* one green button a screen: the swap that was offered comes first */
+.offer ~ .card .btn.primary:is(:hover, :active) { background: var(--fill-on); }
+.night.now .n-day { color: var(--brand); font-weight: 600; }
 .night.past .n-pic { opacity: .5; }
 .night.past .n-title { color: var(--muted); }
 
 /* tonight */
 .tonight .dish { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--fill); }
 .tonight .in { padding: 14px 16px 16px; }
-.tonight .big { font-size: 1.3125rem; font-weight: 600; line-height: 1.22; letter-spacing: -.016em; text-wrap: balance; }
 .tonight .btn { margin-top: 14px; }
 .tonight .ln-s { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .todo { padding: 14px 16px 16px; }
@@ -256,13 +271,15 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 
 /* ---- Shopping ---- */
 .sum { font-size: 2rem; font-weight: 700; line-height: 1.1; letter-spacing: -.028em; }
-.sum small { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-right: 6px; }
+.sum { display: flex; align-items: baseline; gap: 7px; }
+.sum small { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .ledger div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: .9375rem; }
 .ledger dt { color: var(--muted); }
+.pad > .ledger + .stat { margin: 14px -16px 0; padding: 16px 16px 0; border-top: .5px solid var(--line); }
 .card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px 6px; }
 .card-h h3 { font-size: 1rem; font-weight: 600; letter-spacing: -.008em; }
-.card-h span { font-size: .8125rem; color: var(--muted); }
-.grp { padding: 10px 16px 0; font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.card-h span { font-size: .875rem; color: var(--muted); }
+.grp { padding: 10px 16px 0; font-size: .875rem; font-weight: 600; color: var(--muted); }
 .lines { --inset: 68px; }
 .lines + .grp { padding-top: 18px; }
 .fold .lines, .lines + .fold { margin-bottom: 0; }
@@ -286,7 +303,7 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .qty.n::after { content: none; }
 .qty::after { content: ""; position: absolute; inset: -12px -8px -10px -14px; }
 .qty select { position: absolute; z-index: 1; inset: -12px -8px -10px -14px; opacity: 0; font-size: 16px; border: 0; cursor: pointer; }
-.qty:focus-within { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 4px; }
+.qty:focus-within { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 6px; }
 .prod-img { display: block; width: 44px; height: 44px; border-radius: 8px; background: #fff; object-fit: contain; transition: opacity .15s ease; }
 .prod-img.blank { display: grid; place-items: center; background: var(--fill); color: var(--muted); }
 .prod-img.blank .ic { width: 20px; height: 20px; }
@@ -309,8 +326,8 @@ details.fold { position: relative; }
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); transition: transform .34s var(--ease), visibility 0s .34s; }
 .docked .dock { transform: none; visibility: visible; transition: transform .34s var(--ease), visibility 0s; }
 .dock .in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 16px; }
-.dock b { display: block; font-size: 1.1875rem; font-weight: 700; letter-spacing: -.016em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.dock span { display: block; font-size: .8125rem; color: var(--muted); }
+.dock b { display: block; font-size: 1.1875rem; font-weight: 600; letter-spacing: -.014em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.dock span { display: block; font-size: .875rem; color: var(--muted); }
 .dock .btn { width: auto; min-width: 148px; min-height: 46px; }
 
 /* ---- the tab bar ---- */
@@ -318,7 +335,7 @@ details.fold { position: relative; }
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
 .docked .tabbar { border-top-color: transparent; }
 .tabbar button { flex: 1; max-width: 180px; height: var(--tabs); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .005em; transition: color .15s ease; }
-.tabbar button[aria-current="page"] { color: var(--brand); font-weight: 600; }
+.tabbar button[aria-current="page"] { color: var(--brand); }
 .tabbar .ic { width: 24px; height: 24px; stroke-width: 1.75; }
 .tabbar button[aria-current="page"] .ic { fill: color-mix(in srgb, var(--brand) 18%, transparent); }
 .tabbar .brand { display: none; }
@@ -327,11 +344,11 @@ details.fold { position: relative; }
 /* ---- Recipes: a featured row, then shelves you swipe (native scroll-snap: real momentum, no script) ---- */
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; min-height: 36px; padding: 0 14px; border: .5px solid transparent; border-radius: 18px; background: var(--fill); font-size: .9375rem; font-weight: 500; position: relative; transition: background-color .15s ease, color .15s ease; }
+.chip { flex: none; min-height: 36px; padding: 0 14px; border: .5px solid transparent; border-radius: 99px; background: var(--fill); font-size: .9375rem; font-weight: 500; position: relative; transition: background-color .15s ease, color .15s ease; }
 .chip::after { content: ""; position: absolute; inset: -5px 0; }
 main .chip { background: var(--surface); border-color: var(--edge); }
 .chip:active { background: var(--fill-on); }
-.chip[aria-pressed="true"] { background: var(--cta); border-color: transparent; color: var(--on-cta); }
+.chip[aria-pressed="true"], .day[aria-pressed="true"] { background: var(--chosen); border-color: var(--brand); color: var(--brand); }
 .shelf { min-width: 0; margin-top: 12px; }
 .shelf-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 8px; padding: 0 4px; }
 .shelf-h .link { margin: -6px 0; }
@@ -353,8 +370,8 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rc .on, .rc .flag { position: absolute; left: 8px; font-size: .75rem; font-weight: 600; line-height: 1.375rem; padding: 0 8px; border-radius: 6px; }
 .rc .on { top: 8px; background: var(--surface); color: var(--text); }
 .rc .flag { bottom: 8px; max-width: calc(100% - 16px); background: var(--cta); color: var(--on-cta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rt { margin: 8px 2px 1px; font-size: .9375rem; font-weight: 600; line-height: 1.27; letter-spacing: -.004em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rail.hero .rt { font-size: 1.0625rem; margin-top: 10px; -webkit-line-clamp: 1; }
+.rt { margin: 8px 2px 1px; font-size: .9375rem; font-weight: 500; line-height: 1.27; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rail.hero .rt { font-size: 1rem; margin-top: 10px; -webkit-line-clamp: 1; }
 .rm { margin: 0 2px; font-size: .875rem; color: var(--muted); }
 .rx-grid { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; margin-top: 4px; }
 @media (min-width: 600px) { .rx-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
@@ -363,14 +380,13 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .scrim { touch-action: none; position: fixed; inset: 0; z-index: 20; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
 .open .scrim:not(.top), .editing .scrim.top { opacity: 1; visibility: visible; transition: opacity .3s ease, visibility 0s; }
 .scrim.top { z-index: 34; }
-.sheet, .edit { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--raised); border-radius: 18px 18px 0 0; transform: translateY(100%); visibility: hidden; transition: transform .42s var(--ease), visibility 0s .42s; will-change: transform; }
+.sheet, .edit { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--raised); border-radius: 16px 16px 0 0; transform: translateY(100%); visibility: hidden; transition: transform .42s var(--ease), visibility 0s .42s; will-change: transform; }
 .open .sheet, .editing .edit { transform: translateY(var(--pull, 0px)); visibility: visible; transition: transform .42s var(--ease), visibility 0s; }
 .pulling .sheet, .pulling .edit { transition: none; }
 .sheet { height: 90vh; height: 90dvh; display: flex; flex-direction: column; }
 .grab { position: relative; flex: none; touch-action: none; cursor: grab; padding: 20px 16px 10px; }
 .grab::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--control); opacity: .6; }
 .grab .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.grab h2 { font-size: 1.25rem; }
 .sh-find { flex: none; padding: 2px 16px 8px; }
 .sheet .field { background: var(--fill); border-color: transparent; }
 .sheet .chips { flex: none; margin: 0; padding: 2px 16px 12px; border-bottom: .5px solid var(--line); }
@@ -384,20 +400,20 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .pick .n-day { display: block; }
 .pick.bare { min-height: 56px; grid-template-columns: 60px minmax(0, 1fr); }
 .pick.bare .ic { justify-self: center; color: var(--muted); }
-.thumb { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; background: var(--fill); display: block; }
+.thumb { width: 60px; height: 60px; border-radius: 12px; object-fit: cover; background: var(--fill); display: block; }
 .thumb.none { display: grid; place-items: center; color: var(--muted); }
 .pick b { display: block; font-weight: 500; line-height: 1.25; text-wrap: pretty; }
 .pick .m { display: block; margin-top: 2px; font-size: .875rem; color: var(--muted); }
 .pick .cost { font-size: .9375rem; }
 
-.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--tabs) + 14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(440px, calc(100% - 32px)); padding: 0 16px; min-height: 48px; border-radius: 14px;
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--tabs) + 14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(440px, calc(100% - 32px)); padding: 0 16px; min-height: 48px; border-radius: 12px;
   background: var(--toast); color: var(--on-toast); font-size: .9375rem; font-weight: 500; line-height: 1.3; box-shadow: var(--float); transform: translate(-50%, 16px); opacity: 0; visibility: hidden; transition: opacity .2s ease, transform .3s var(--ease), visibility 0s .3s; }
 .toast span { padding: 11px 0; }
 .toast button { flex: none; min-height: 48px; margin-right: -8px; padding: 0 8px; border: 0; background: none; color: var(--undo); font-weight: 600; }
 .toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .2s ease, transform .3s var(--ease), visibility 0s; }
 .docked .toast { bottom: calc(var(--tabs) + 78px + env(safe-area-inset-bottom)); }
 .reading .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
-.saving { position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabs) + 14px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 14px; border-radius: 17px; background: var(--toast); color: var(--on-toast); font-size: .875rem; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
+.saving { position: fixed; z-index: 39; left: 50%; bottom: calc(var(--tabs) + 14px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 14px; border-radius: 99px; background: var(--toast); color: var(--on-toast); font-size: .875rem; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
 .saving.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
 .toast.on + .saving { opacity: 0; }
 .docked .saving { bottom: calc(var(--tabs) + 78px + env(safe-area-inset-bottom)); }
@@ -410,10 +426,11 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .veil { position: fixed; z-index: 29; inset: 0; background: var(--scrim); opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s .4s; }
 .reading .veil { opacity: .5; visibility: visible; transition: opacity .4s ease, visibility 0s; }
 .instant .recipe, .instant .veil { transition: none; }
+.recipe { scroll-padding: calc(env(safe-area-inset-top) + 64px) 0 16px; }                       /* clear of the bar, for a keyboard */
 .rv-bar { position: sticky; z-index: 3; top: 0; height: 0; }
-.rv-bar .in { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; border-bottom: .5px solid transparent; transition: background-color .2s ease, border-color .2s ease; }
+.rv-bar .in { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px 12px; border-bottom: .5px solid transparent; transition: background-color .2s ease, border-color .2s ease; }
 .rv-bar.solid .in { background: var(--bar); border-bottom-color: var(--line); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
-.rv-bar .t { text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .25s var(--ease); }
+.rv-bar .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .25s var(--ease); }
 .rv-bar.named .t { opacity: 1; transform: none; }
 .round { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--bar); color: var(--text); box-shadow: 0 1px 6px rgba(0, 0, 0, .16); transition: background-color .2s ease, box-shadow .2s ease; }
 .round .ic { width: 22px; height: 22px; margin-left: -2px; }
@@ -423,7 +440,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rv-hero { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: var(--fill); }
 .rv-body { padding: 18px 16px 0; }
 .bare .rv-body { padding-top: calc(env(safe-area-inset-top) + 64px); }
-.rv-body h1 { font-size: 1.625rem; padding: 0 4px; }
+.rv-body h1 { padding: 0 4px; }
 .rv-meta { margin: 5px 0 16px; padding: 0 4px; color: var(--muted); font-size: .9375rem; }
 .rv-meta .src { display: inline-flex; align-items: center; gap: 3px; color: var(--brand); font-weight: 600; text-decoration: none; padding: 10px 0; margin: -10px 0; }
 .rv-meta .src .ic { width: .875rem; height: .875rem; }
@@ -447,6 +464,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .foot.by span:first-child { color: var(--brand); font-weight: 600; }
 .rv-empty { padding: 4px 16px 16px; color: var(--muted); font-size: .9375rem; }
 .rv-change { display: flex; justify-content: space-between; gap: 8px; margin: 4px 4px 0; }
+.rv-change .link { padding: 0; }
 .rv-need > li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 16px; line-height: 1.3; }
 .rv-need > li span:last-child { color: var(--muted); text-align: right; }
 .rv-note { color: var(--muted); font-size: .9375rem; margin: 12px 4px; }
@@ -466,16 +484,14 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rv-steps .tx i { font-style: normal; color: var(--brand); white-space: nowrap; }
 .rv-steps li.done { color: var(--muted); padding-bottom: 14px; }
 .rv-steps li.done::before { content: ''; background: color-mix(in srgb, var(--brand) 15%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f9a74' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 15px no-repeat; }
-.rv-steps li.done .st { font-weight: 500; }
 .rv-steps li.done .st + .tx { display: none; }
 .cook .rv-steps .tx { font-size: 1.0625rem; }
 .cook .rv-hero { aspect-ratio: 2 / 1; }                          /* cooking: the steps matter more than the picture */
 /* the nights to cook it on, as a week */
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .day { min-height: 58px; border: .5px solid var(--edge); border-radius: 12px; padding: 0; background: var(--surface); font-size: .75rem; font-weight: 500; color: var(--muted); transition: background-color .15s ease; }
-.day b { display: block; margin-top: 1px; font-size: 1.0625rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.day b { display: block; margin-top: 1px; font-size: 1rem; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .day:active { background: var(--fill-on); }
-.day[aria-pressed="true"] { background: var(--cta); border-color: transparent; color: var(--on-cta); }
 .day[aria-pressed="true"] b { color: inherit; }
 
 /* change one item: a short sheet over the recipe, above the keyboard */
@@ -499,42 +515,61 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rule .set { padding: 2px 16px 16px; display: grid; gap: 14px; }
 .rules.pics { --inset: 72px; }
 .seg .lbl { display: block; margin-bottom: 6px; font-size: .875rem; color: var(--muted); }
-.segs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--fill); }
-.segs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 8px; background: none; font-size: min(.875rem, 4.2vw); white-space: nowrap; transition: background-color .15s ease; }
-.segs button[aria-pressed="true"] { background: var(--raised); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.segs { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--fill); }
+.segs button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: min(.875rem, 4.2vw); font-weight: 500; white-space: nowrap; transition: background-color .15s ease, color .15s ease; }
+.segs button[aria-pressed="true"] { background: var(--thumb); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .segs button:disabled { opacity: .45; cursor: default; }
 .back { justify-self: start; margin: -8px 0 -8px -4px; padding: 0 8px 0 0; }
 .back + .head { margin-top: 0; }
-@media (prefers-color-scheme: dark) { .segs button[aria-pressed="true"] { background: #565b51; } }
+
+/* ---- a mouse over anything that can be pressed ---- */
+@media (hover: hover) {
+  .link:hover, .rv-meta .src:hover, .foot.by:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+  .btn:not(.primary, [disabled]):hover, .iconbtn:hover, .chip:not([aria-pressed="true"]):hover, .day:not([aria-pressed="true"], [disabled]):hover, .round:hover, .rv-bar.solid .round:hover { background: var(--fill-on); }
+  .btn.primary:not([disabled]):hover { background: var(--cta-on); }
+  .nav:not(:active):hover, .hit:not(:active):hover, .pick:not(:active):hover, .rule > button:not(:active):hover, .fold > summary:not(:active):hover { background: var(--hover); }
+  .rc:hover .rt, button.ln-t:hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .segs button:not([aria-pressed="true"], :disabled):hover, .tabbar button:not([aria-current="page"]):hover, .qty:hover { color: var(--text); }
+  button:hover > .tick:not(.on, .plus, .x), .hit:hover ~ .tick:not(.on, .plus, .x) { border-color: var(--brand); }
+}
 
 /* ---- while the week arrives: the screen's own shape, not a spinner ---- */
 .sk { background: var(--fill-on); border-radius: 6px; }
 .sk-page { animation: pulse 1.5s ease-in-out infinite; }
-.sk-page.card, .sk-page .card { padding: 14px 16px; display: grid; gap: 14px; }
-.sk-page > * + * { margin-top: 0; }
-.sk-page .r { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; }
-.sk-page .r .p { height: 76px; border-radius: 10px; }
-.sk-page .r .w { display: grid; gap: 8px; }
+.sk-page:not(.card) { display: grid; gap: 12px; }
+.sk-page .sk { height: .875rem; }
+.sk-page .sk + .sk { margin-top: 8px; }
+.sk-page .head .sk + .sk { height: 1.03rem; }
+.sk-page .fine { height: 1.225rem; }
+.sk-page .sk.name { height: 1.125rem; }
+.sk-page .sk.title { height: 1.875rem; }
+.sk-page .sk.button { height: 50px; border-radius: 12px; }
+.sk-page .prod-img { height: 44px; border-radius: 8px; }
 @keyframes pulse { 50% { opacity: .55; } }
 
+/* ---- wider than the column: the photo keeps to the cards' width, and a choice is as wide as its words ---- */
+@media (min-width: 641px) {
+  .rv-wrap { padding-top: 60px; }
+  .rv-hero { width: calc(100% - 32px); margin: 0 16px; aspect-ratio: 2 / 1; border-radius: 16px; }
+  .bare .rv-body { padding-top: 4px; }
+  .segs { width: max-content; max-width: 100%; }
+  .segs button { padding: 0 18px; }
+}
 /* ---- a wide screen: the tabs move to the side ---- */
 @media (min-width: 900px) {
   :root { --tabs: 0px; }
   body { padding-left: 220px; }
   .tabbar { top: 0; right: auto; width: 220px; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 22px 12px; border-top: 0; border-right: .5px solid var(--line); background: var(--ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .tabbar .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 18px; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.014em; }
-  .tabbar .brand svg { width: 28px; height: 28px; border-radius: 7px; }
-  .tabbar button { flex: none; max-width: none; height: 40px; flex-direction: row; justify-content: flex-start; gap: 11px; padding: 0 10px; border-radius: 10px; font-size: .9375rem; color: var(--text); }
+  .tabbar .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 18px; font-size: 1rem; font-weight: 600; }
+  .tabbar .brand svg { width: 28px; height: 28px; border-radius: 8px; }
+  .tabbar button { flex: none; max-width: none; height: 40px; flex-direction: row; justify-content: flex-start; gap: 11px; padding: 0 10px; border-radius: 12px; font-size: .9375rem; color: var(--text); }
   .tabbar button:hover { background: var(--press); }
-  .tabbar button[aria-current="page"] { background: var(--fill-on); color: var(--text); }
-  .tabbar button[aria-current="page"] .ic { fill: none; }
+  .tabbar button[aria-current="page"] { background: var(--chosen); }
   .tabbar .ic { width: 19px; height: 19px; }
   main { padding-top: 34px; }
   .dock, .recipe, .veil, .scrim { left: 220px; }
-  .sheet { bottom: 5vh; height: 84vh; border-radius: 18px; left: 220px; }
+  .sheet { bottom: 5vh; height: 84vh; border-radius: 16px; left: 220px; }
   .edit { left: 220px; }
-  .rv-wrap { padding-top: 60px; }
-  .rv-hero { width: calc(100% - 32px); margin: 0 16px; aspect-ratio: 2 / 1; border-radius: 16px; }
   .toast, .saving { left: calc(50% + 110px); }
 }
 @media (max-width: 349px) { .actions.two { grid-template-columns: 1fr; } .ln { column-gap: 10px; padding-right: 12px; } .days { gap: 4px; } }
@@ -544,14 +579,15 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 <body>
 <main id="app" aria-busy="true">
   <div class="sk-page" aria-hidden="true">
-    <div class="sk" style="width:66%;height:30px;margin:4px 4px 0"></div><div class="sk" style="width:38%;height:16px;margin:9px 4px 14px"></div>
-    <div class="card"><div class="sk" style="width:58%;height:18px"></div><div class="sk" style="height:50px;border-radius:12px"></div></div>
-    <div class="card" style="margin-top:12px">
-      <div class="r"><div class="sk p"></div><div class="w"><div class="sk" style="width:20%;height:12px"></div><div class="sk" style="width:86%;height:17px"></div><div class="sk" style="width:44%;height:13px"></div></div></div>
-      <div class="r"><div class="sk p"></div><div class="w"><div class="sk" style="width:20%;height:12px"></div><div class="sk" style="width:72%;height:17px"></div><div class="sk" style="width:44%;height:13px"></div></div></div>
-      <div class="r"><div class="sk p"></div><div class="w"><div class="sk" style="width:20%;height:12px"></div><div class="sk" style="width:80%;height:17px"></div><div class="sk" style="width:44%;height:13px"></div></div></div>
-      <div class="r"><div class="sk p"></div><div class="w"><div class="sk" style="width:20%;height:12px"></div><div class="sk" style="width:64%;height:17px"></div><div class="sk" style="width:44%;height:13px"></div></div></div>
-    </div>
+    <div class="head"><div class="sk title" style="width:66%"></div><div class="sk" style="width:38%"></div></div>
+    <div class="card"><div class="nav"><div class="t"><div class="sk name" style="width:46%"></div><div class="sk" style="width:20%"></div></div></div>
+      <div class="pad in"><div class="sk button"></div><div class="fine"><div class="sk" style="width:64%"></div></div></div></div>
+    <div class="card"><ul class="list week">
+      <li class="night"><div class="n-pic"></div><div><div class="sk" style="width:20%"></div><div class="sk name" style="width:86%"></div><div class="sk" style="width:44%"></div></div></li>
+      <li class="night"><div class="n-pic"></div><div><div class="sk" style="width:20%"></div><div class="sk name" style="width:72%"></div><div class="sk" style="width:44%"></div></div></li>
+      <li class="night"><div class="n-pic"></div><div><div class="sk" style="width:20%"></div><div class="sk name" style="width:80%"></div><div class="sk" style="width:44%"></div></div></li>
+      <li class="night"><div class="n-pic"></div><div><div class="sk" style="width:20%"></div><div class="sk name" style="width:64%"></div><div class="sk" style="width:44%"></div></div></li>
+    </ul></div>
   </div>
 </main>
 <div class="dock" id="dock"></div>
@@ -753,14 +789,14 @@ function icon(name, small) {
   return el;
 }
 // a screen's heading: what it is, and one line under it
-function head(title, sub, second) { return h('div', { class: 'head' }, h(second ? 'h2' : 'h1', { class: 'title' }, title), sub ? h('p', { class: 'sub' }, sub) : null); }
+function head(title, sub) { return h('div', { class: 'head' }, h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null); }
 function sec(id, title, meta) { return h('div', { class: 'sec' }, h('h2', { id: id }, title), meta ? h('span', { class: 'meta' }, meta) : null); }
 function calm() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 function money(n) { return n == null ? '–' : '$' + n.toFixed(2); }
 function mins(n) { return n == null ? '' : n < 90 || n % 30 ? n + ' min' : Math.floor(n / 60) + (n % 60 ? '½' : '') + ' hours'; }
 function soaks(r, long) { return !r.soak ? '' : long ? ', after ' + (r.soak === 1 ? 'an hour' : r.soak + ' hours') + ' marinating' : ' + marinating'; }
 function startBy(m) { var t = 1080 - Math.ceil(m / 30) * 30, h = Math.floor(t / 60); return (h % 12 || 12) + (t % 60 ? ':' + t % 60 : '') + (h < 12 ? 'am' : 'pm'); }      // to eat at 6
-function joinDots(parts) { return parts.filter(Boolean).join(' · '); }
+function joinDots(parts) { return parts.filter(Boolean).join(DOT); } var DOT = '\u00a0· ';      // held to what's before it, so a line never starts with one
 
 function toast(msg, undo) {
   var t = document.getElementById('toast');
@@ -1000,7 +1036,7 @@ function offerPanel() {
   var was = n.recipe && n.recipe.value ? n.recipe.value.adds : null, now = r.value ? r.value.week : null, flag = valueFlag(r);
   return h('section', { class: 'card offer', 'aria-label': 'A swap worth making' },
     h('div', { class: 'night' }, nightParts(r.photo, flag ? flag + ' this week' : 'Swap ' + n.night + '?', cap(r.title), now != null && was != null ? money(now) + ' instead of ' + money(was) : null, null, function () { openRecipe(r, r.title); })),
-    h('div', { class: 'pad', style: 'padding-top:2px' }, n.dinner ? h('p', { class: 'fine' }, 'It would replace ' + n.night + '’s ' + low(n.dinner) + '.') : null,
+    h('div', { class: 'pad' }, n.dinner ? h('p', { class: 'fine' }, 'It would replace ' + n.night + '’s ' + low(n.dinner) + '.') : null,
       h('div', { class: 'actions two' },
         h('button', { class: 'btn', type: 'button', onclick: function () { offer = null; clearOffer(); render(); } }, 'Not now'),
         h('button', { class: 'btn primary', type: 'button', onclick: function () {
@@ -1011,24 +1047,19 @@ function offerPanel() {
 function low(s) { return /^(Greek|Japanese|Korean|Mediterranean|Middle Eastern|Thai|Vietnamese|Chinese|Malaysian|Indonesian|Asian|Indian|Sri Lankan|Persian|Moroccan|Turkish|Lebanese|Mexican|Italian|Tuscan|Spanish|French|Swedish|Hungarian|Cajun|BBQ)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
 function clearOffer() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* preview */ } }
 function renderDinners(app) {
-  if (offline) add(app, offlineNote('week'));
-  if (offer) { var op = offerPanel(); if (op) add(app, op); }    // what the notification opened: first
   var hr = +S.now.slice(11, 13), long = S.tonight && S.tonight.recipe && S.tonight.recipe.minutes >= 120 ? S.tonight.recipe.minutes : 0;
   var cooking = S.tonight && S.tonight.kind === 'recipe' && hr >= (long ? Math.max(6, 15 - Math.ceil(long / 60)) : 14) && hr < 21, ahd = S.ahead && S.ahead.length, now = cooking || ((ahd || S.thaw) && hr >= 14);
-  if (S.arrival && S.arrival.length) add(app, h('section', { class: 'card todo', 'aria-labelledby': 'arH' },
-    h('b', { id: 'arH' }, 'When you unpack today’s shop'), h('ul', null, S.arrival.map(function (x) { return h('li', null, x); })),
-    h('p', { class: 'fine', style: 'margin-top:10px' }, 'The app tells you when to take it out again.')));
-  if (now) add(app, [head(cooking ? 'Tonight' : ahd ? 'For tomorrow' : 'For ' + S.thaw.night), tonightPanel(cooking)]);
-  add(app, latePlan());
-  if (S.week.start) {
-    var n = S.week.nights.filter(function (x) { return x.recipe; }).length, sum = S.shopping && S.shopping.dinners && S.shopping.dinners.length ? shopParts().dinnersCost : null;
-    add(app, head(weekTitle(), n ? n + (n === 1 ? ' dinner' : ' dinners') + (sum ? ', about ' + whole(sum) : '') : null, now));
-    add(app, approvePanel());
-    add(app, shortPanel());
-    add(app, weekPanel());
-    add(app, restPanel(cooking));
-  } else add(app, [head('Next week', null, now), h('section', { class: 'card pad' }, h('div', { class: 'stat' }, icon('calendar'), h('b', null, 'Not planned yet'), h('p', null, 'Dinners are picked on Friday morning.')),
-    h('button', { class: 'btn', type: 'button', onclick: function () { setTab('recipes', true); } }, 'Look through the recipes'))]);
+  var n = S.week.nights.filter(function (x) { return x.recipe; }).length, sum = S.shopping && S.shopping.dinners && S.shopping.dinners.length ? shopParts().dinnersCost : null;
+  var title = S.week.start ? weekTitle() : 'Next week', about = S.week.start && n ? n + (n === 1 ? ' dinner' : ' dinners') + (sum ? ', about ' + whole(sum) : '') : null;
+  var offered = offer ? offerPanel() : null, note = offline ? offlineNote('week') : null;
+  var unpack = S.arrival && S.arrival.length ? h('section', { class: 'card todo', 'aria-labelledby': 'arH' },
+    h('b', { id: 'arH' }, 'When you unpack today’s shop'), h('ul', null, S.arrival.map(function (x) { return h('li', null, x); }))) : null;
+  // the screen's title, then what a notification opened, then the shop as it's unpacked. Tonight's dinner comes before all of the week, which is then a heading under it
+  if (now) add(app, [offered, head(cooking ? 'Tonight' : ahd ? 'For tomorrow' : 'For ' + S.thaw.night), note, tonightPanel(cooking), unpack, latePlan(), sec('wkH', title, about)]);
+  else add(app, [head(title, about), note, offered, unpack, latePlan()]);
+  if (S.week.start) add(app, [approvePanel(), shortPanel(), weekPanel(), restPanel(cooking)]);
+  else add(app, h('section', { class: 'card pad' }, h('div', { class: 'stat' }, icon('calendar'), h('b', null, 'Not planned yet'), h('p', null, 'Dinners are picked on Friday morning.')),
+    h('button', { class: 'btn', type: 'button', onclick: function () { setTab('recipes', true); } }, 'Look through the recipes')));
 }
 
 // Approving is also the ask to fill the main order's trolley: the Mac adds it once the week is ready, and stops there.
@@ -1281,9 +1312,9 @@ function shopStep() {
   return { text: (homeOff() ? wakeIt() + ' so the trolley can fill. ' : !sunday ? '' : spare < 0 ? 'It’s too late for Monday morning, but not for later that day: approve, then pick a slot when you check out. '
     : there().getHours() < 18 ? 'Approve by 6pm today for Monday morning. ' : 'Approve now for Monday morning, which closes at ' + byThen() + '. ') + 'Nothing’s ordered until you check out.', act: w.ticks[me] ? null : btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
 }
-function sayLink(st) { return st.undo ? [st.text ? ' ' : '', h('button', { class: 'link inline', type: 'button', onclick: st.undo[1] }, st.undo[0])] : null; }
 function statBlock(st) {
-  return st.title ? h('div', { class: 'stat' + (st.tone ? ' ' + st.tone : ''), role: 'status' }, icon(st.icon), h('b', null, st.title), st.text || st.undo ? h('p', null, st.text, sayLink(st)) : null) : null;
+  return st.title ? h('div', { class: 'stat' + (st.tone ? ' ' + st.tone : ''), role: 'status' }, icon(st.icon), h('b', null, st.title), st.text ? h('p', null, st.text) : null,
+    st.undo ? h('button', { class: 'link', type: 'button', onclick: st.undo[1] }, st.undo[0]) : null) : null;
 }
 function actions(st) { return st.act || st.also ? h('div', { class: 'actions' }, st.act, st.also) : null; }
 function approvePanel() {                             // one approval for the house (17 Dec 2026)
@@ -1333,7 +1364,7 @@ function listLine() {                                 // on Dinners: the whole s
   if (!S.shopping || !S.shopping.dinners || !S.shopping.dinners.length) return null;
   var P = shopParts();
   return h('button', { class: 'nav', type: 'button', onclick: function () { setTab('shopping', true); } },
-    h('span', { class: 't' }, h('b', null, 'Check the shopping list'), h('span', null, P.count + ' items')), h('span', { class: 'v' }, 'about ' + whole(P.total)), icon('next'));
+    h('span', { class: 't' }, h('b', null, S.week.ready ? 'Shopping list' : 'Check the shopping list'), h('span', null, P.count + ' items')), h('span', { class: 'v' }, 'about ' + whole(P.total)), icon('next'));
 }
 // one night: its photo, the day, the dinner, and Swap. The whole week fits a screen (22 Dec 2026: a photo the width of the
 // phone for each night meant five screens to see five dinners)
@@ -1354,7 +1385,7 @@ function nightRow(n, cook) {
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Nothing planned';
   var pick = function () { openSheet(n); };
   return h('li', { class: 'night' + (r ? '' : ' blank') + (now ? ' now' : '') + (n.date < S.today ? ' past' : '') },
-    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? ' · ' : '', cook ? null : costLine(r), n.date >= S.today && bestBy(r, n.night) ? ' · ' + bestBy(r, n.night) : ''] : null,
+    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? DOT : '', cook ? null : costLine(r), n.date >= S.today && bestBy(r, n.night) ? DOT + bestBy(r, n.night) : ''] : null,
       !canSwap(n) ? null : h('button', { class: 'link n-act', type: 'button', onclick: pick, 'aria-label': (r ? 'Swap ' : 'Choose a dinner for ') + n.label }, r ? 'Swap' : 'Choose'),
       r ? function () { openRecipe(r, n.dinner, cook || (S.week.built && !n.short) ? { cook: true } : null); } : free ? pick : null,
       r ? null : n.kind === 'planner' ? 'shuffle' : n.kind === 'none' ? 'skip' : 'plus'));
@@ -1419,9 +1450,9 @@ function dish(r, alt) {
 function tonightPanel(cooking) {
   var t = S.tonight, r = cooking ? t.recipe : null, n = r && S.week.nights.concat(S.lastWeek || []).filter(function (x) { return x.date === t.date; })[0];
   var box = h('section', { class: 'card tonight', 'aria-label': cooking ? 'Tonight' : 'For tomorrow' });
-  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('p', { class: 'big' }, t.dinner), h('div', { class: 'ln-s' }, t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 && +S.now.slice(11, 13) + S.now.slice(14, 16) / 60 <= 18.5 - r.minutes / 60 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
+  if (r) add(box, [dish(r, ''), h('div', { class: 'in' }, h('h2', null, t.dinner), h('div', { class: 'ln-s' }, t.short ? h('p', { class: 'sub warn-ink' }, noMeat(t)) : h('p', { class: 'sub' }, r.minutes >= 120 && +S.now.slice(11, 13) + S.now.slice(14, 16) / 60 <= 18.5 - r.minutes / 60 ? mins(r.minutes) + ': start by ' + startBy(r.minutes) + ' to eat at 6' : joinDots([mins(r.minutes) + soaks(r, true), r.source])),
       canSwap(n) ? h('button', { class: 'link n-act', type: 'button', onclick: function () { openSheet(n); }, 'aria-label': 'Swap tonight’s dinner' }, 'Swap') : null),
-    h('button', { class: 'btn primary', type: 'button', onclick: function () { openRecipe(r, t.dinner, { cook: true }); } }, 'Start cooking'))]);
+    h('button', { class: 'btn' + (S.week.start && shopStep().act ? '' : ' primary'), type: 'button', onclick: function () { openRecipe(r, t.dinner, { cook: true }); } }, 'Start cooking'))]);
   if (S.ahead && S.ahead.length) add(box, h('div', { class: 'todo' },
     h('b', null, cooking ? 'Before bed, for tomorrow’s ' + low(S.tomorrow.dinner) : S.tomorrow.dinner), h('ul', null, S.ahead.map(function (x) { return h('li', null, x); }))));
   if (S.thaw) add(box, h('div', { class: 'todo' }, h('b', null, cooking || (S.ahead && S.ahead.length) ? (cooking ? 'Before bed, for ' : 'For ') + S.thaw.night + '’s ' + low(S.thaw.dinner) : S.thaw.dinner),
@@ -1482,6 +1513,9 @@ function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Not in this shop', ''],
   trolley: ['In the trolley', 'ok'], ordered: ['Ordered', 'ok'], delivered: ['Delivered', 'ok'], missed: ['Didn’t go in', 'warn'],
   removed: ['Taken off', ''] };
+// what the card on top has already said of the shop isn't said again line by line: that it's in the trolley, ordered or delivered, or else where most
+// of it is up to (27 Dec 2026: 47 lines each said "In the trolley"). A miss, or a thing not in this shop, says so whatever the rest are (note)
+function unsaid(states) { var at = function (s) { return ['warn', '', 'ok'].indexOf((WORDS[s] || [s, ''])[1]); }; return Object.keys(states).sort(function (a, b) { return at(b) - at(a) || states[b] - states[a]; })[0]; }
 function whole(x) { return money(Math.round(x)).replace(/\.00$/, ''); }
 
 var DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -1508,8 +1542,8 @@ function renderShopping(app) {
 
   var P = shopParts(), E = sh.edits || {}, st = shopStep(), byName = function (a, b) { return nameOf(a.key).localeCompare(nameOf(b.key)); };
   var all = P.lines.concat(P.regs, P.other, P.asks, P.left), states = {};
-  all.forEach(function (l) { states[l.status] = 1; });
-  var mixed = Object.keys(states).length > 1;        // one status for everything is said once, at the top
+  all.forEach(function (l) { states[l.status] = (states[l.status] || 0) + 1; });
+  var plain = unsaid(states);
   function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
   var changing = all.some(function (l) { return !fixed(l); });
 
@@ -1517,7 +1551,7 @@ function renderShopping(app) {
   var big = document.createTextNode(sh.paid != null ? money(sh.paid) : whole(P.total));
   var apps = S.orders.list.filter(function (o) { return String(o.order) !== '1'; });      // ordered in the Coles app, read back by the planner
   add(app, h('section', { class: 'card pad', 'aria-label': 'This week’s shop' },
-    h('p', { class: 'sum' }, sh.paid != null ? null : h('small', null, 'About'), big, sh.paid != null ? h('small', { style: 'margin:0 0 0 7px' }, 'paid') : null),
+    h('p', { class: 'sum' }, sh.paid != null ? null : h('small', null, 'About'), big, sh.paid != null ? h('small', null, 'paid') : null),
     h('dl', { class: 'ledger' }, [['Dinners', P.lines, P.dinnersCost], ['The usual', P.regs, P.regsCost], ['Added', P.asks.concat(P.other).filter(function (l) { return l.each != null; }), P.asksCost + P.otherCost], ['Not needed now', P.out, P.outCost], ['Bags and delivery', sh.paid != null && sh.paid - P.total >= 1 ? [1] : [], (sh.paid || 0) - P.total]].map(function (x) {
       return x[1].length || x[2] >= 0.5 ? h('div', null, h('dt', null, x[0]), h('dd', null, whole(x[2]))) : null;
     })),
@@ -1584,7 +1618,7 @@ function renderShopping(app) {
   function dealNote(d) { return !d ? '' : (d.pct >= 45 ? 'Half price' : d.pct + '% off') + (d.low ? ', the lowest ' + (Date.now() - new Date(d.since + 'T12:00:00') > 28e9 ? 'in a year' : 'since ' + dayOf(d.since).slice(4)) : ''); }
   function note(l, gone) {                           // how a line that can't change any more stands
     return /^(removed|missed|later)$/.test(l.status) && l.paid == null ? h('span', { class: 'pill' + (l.status === 'missed' ? ' warn' : '') }, WORDS[l.status][0])
-      : gone ? h('span', { class: 'pill' }, 'Not needed') : mixed ? [priceOf(l), h('div', null, h('span', { class: 'pill' + (WORDS[l.status] && WORDS[l.status][1] ? ' ' + WORDS[l.status][1] : '') }, (WORDS[l.status] || [l.status])[0]))] : priceOf(l);
+      : gone ? h('span', { class: 'pill' }, 'Not needed') : l.status !== plain ? [priceOf(l), h('div', null, h('span', { class: 'pill' + (WORDS[l.status] && WORDS[l.status][1] ? ' ' + WORDS[l.status][1] : '') }, (WORDS[l.status] || [l.status])[0]))] : priceOf(l);
   }
 
   function qtyIs(q) { return q > 1 ? h('span', { class: 'qty n' }, 'Qty ' + q) : null; }
@@ -1804,9 +1838,9 @@ function renderBrands(app) {
     });
   }
   function item(x) {
-    var a = aisleOf(x.aisle), sub = x.sub || a.sub, dl = sub === 'no' ? 'stick' : x.deals || a.deals, own = !!(x.sub || x.deals);
-    return rule(x.ref, x.name, own ? ruleText(sub, dl) : 'As ' + low(a.name) + ': ' + ruleText(sub, dl).toLowerCase(), function () {
-      return [seg(OUT, [['', 'As aisle']].concat(subs), x.sub, function (v) { setBrandRule(x, v, v === 'no' ? 'stick' : x.deals); }),
+    var a = aisleOf(x.aisle), sub = x.sub || a.sub, dl = sub === 'no' ? 'stick' : x.deals || a.deals;
+    return rule(x.ref, x.name, ruleText(sub, dl), function () {
+      return [h('p', { class: 'fine' }, 'Aisle: ' + a.name), seg(OUT, [['', 'As aisle']].concat(subs), x.sub, function (v) { setBrandRule(x, v, v === 'no' ? 'stick' : x.deals); }),
         seg(DEAL, [['', 'As aisle']].concat(deals), x.deals, function (v) { setBrandRule(x, x.sub, v); }, sub === 'no')];
     }, x.ref);
   }
@@ -1815,7 +1849,7 @@ function renderBrands(app) {
   add(app, [sec('biH', 'Your regulars'), h('section', { class: 'card', 'aria-labelledby': 'biH' }, h('ul', { class: 'list rules pics' }, look.map(item)),
     fold('The others', rest.length, h('ul', { class: 'list rules pics' }, rest.map(item))))]);
   add(app, h('section', { class: 'card pad' },
-    h('p', { class: 'fine' }, (b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '.' : 'Anything you didn’t change stays as it is.') + ' Coles asks about substitutes itself when you pay.'),
+    h('p', { class: 'fine' }, (b.reviewed ? 'Checked by ' + b.reviewed.who + ' on ' + dayOf(b.reviewed.when) + '. ' : '') + 'Coles asks about substitutes itself when you pay.'),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: function () {
       act(call('setBrand', 'all', '', ''), 'Saved. The next shop follows these.').then(function () { setTab('shopping'); });
     } }, 'Looks right'))));
@@ -1927,7 +1961,7 @@ function recipeCard(r, onWeek, size) {
   return h('button', { class: 'rc', type: 'button', 'aria-label': r.title + (onWeek ? ', on ' + onWeek : ''), onclick: function () { openRecipe(r, r.title); } },
     h('div', { class: 'ph-img' }, img, onWeek ? h('span', { class: 'on' }, onWeek) : null, valueFlag(r) ? h('span', { class: 'flag' }, valueFlag(r)) : null),
     h('div', { class: 'rt' }, r.title),
-    h('div', { class: 'rm' }, mins(r.minutes) ? mins(r.minutes) + ' · ' : '', costLine(r)));
+    h('div', { class: 'rm' }, mins(r.minutes) ? mins(r.minutes) + DOT : '', costLine(r)));
 }
 // What a dinner adds to this week's shop, the whole dinner (Code.gs recipeValues_: after what's at home, what the other
 // dinners buy and specials). The one value signal (19 Dec 2026): that price, in green when it's under $20 and leaves no
@@ -1973,13 +2007,14 @@ function renderRecipes(app) {
   var q = rxQuery.trim().toLowerCase(), sh = !q && rxShelf ? SHELVES.filter(function (s) { return s[0] === rxShelf; })[0] : null;
   var got = q ? all.filter(function (r) { return (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(q) >= 0; }) : sh ? all.filter(sh[2]) : all;
   if (rxShelf === 'cheap' && sh) got.sort(cheapest);
-  add(app, head('Recipes', got.length + (got.length === 1 ? ' dinner' : ' dinners')));
+  add(app, head('Recipes'));
   add(app, h('div', { class: 'inbox search' }, icon('search'), input));
   if (!q) add(app, h('div', { class: 'chips', role: 'group', 'aria-label': 'Kinds of dinner' }, h('button', { class: 'chip', type: 'button', 'aria-pressed': String(!sh), onclick: pick(null) }, 'All'),
     SHELVES.filter(function (s) { return s[3]; }).map(function (s) { return h('button', { class: 'chip', type: 'button', 'aria-pressed': String(sh === s), onclick: pick(s[0]) }, s[3]); })));
   function grid(list, none) {
-    return list.length ? h('div', { class: 'rx-grid' }, list.map(function (r) { return recipeCard(r, onWeek[r.id]); })) : h('p', { class: 'empty', style: 'padding:8px 4px' }, none);
+    return list.length ? h('div', { class: 'rx-grid' }, list.map(function (r) { return recipeCard(r, onWeek[r.id]); })) : h('p', { class: 'empty' }, none);
   }
+  if (q || sh) add(app, h('p', { class: 'unseen', role: 'status' }, got.length + (got.length === 1 ? ' dinner' : ' dinners')));
   if (q || sh) return add(app, grid(got, q ? 'No dinners match “' + rxQuery.trim() + '”.' : 'Nothing here.'));
   function shelf(title, list, key, hero) {
     var r = h('div', { class: 'rail' + (hero ? ' hero' : ''), role: 'list' }, list.map(function (x) {
@@ -2376,7 +2411,7 @@ function stepText(t, use, gone) {
   return out;
 }
 function methodList(c, done) {
-  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps' }), gone = offList(c.method.steps, c.use || []);
+  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps', role: 'group', 'aria-label': 'Steps' }), gone = offList(c.method.steps, c.use || []);
   function mark() {                                    // the first one not ticked is the one you're up to
     var up = false;
     [].forEach.call(ol.children, function (li, i) {
@@ -2417,12 +2452,13 @@ function openRecipe(r, title, o) {
   var from = [mins(r.minutes) + soaks(r, true)];
   if (r.value && !o.cook) from.push(costPanel(r));
   if (r.source) from.push(r.link ? h('a', { class: 'src', href: r.link, target: '_blank', rel: 'noopener', 'aria-label': 'The original at ' + r.source }, r.source, icon('out')) : r.source);
-  add(b, [h1, h('p', { class: 'rv-meta' }, from.filter(Boolean).map(function (x, i) { return i ? [' · ', x] : x; }))]);
+  add(b, [h1, h('p', { class: 'rv-meta' }, from.filter(Boolean).map(function (x, i) { return i ? [DOT, x] : x; }))]);
   rvNow = { id: r.id, r: r, c: c, cook: !!o.cook };
   var nb = h('div', { id: 'rvNeed' });
   add(b, nb);
   fillNeed(nb, r, c);
-  if (c.loading) add(b, h('div', { class: 'card pad sk-page', role: 'status', 'aria-label': 'Loading the recipe' }, [70, 52, 61, 45].map(function (w) { return h('div', { class: 'sk', style: 'height:18px;width:' + w + '%' }); })));
+  if (c.loading) add(b, h('div', { class: 'card sk-page', role: 'status', 'aria-label': 'Loading the recipe' }, h('div', { class: 'card-h' }, h('div', { class: 'sk name', style: 'width:24%' })), [52, 38, 61, 45, 56].map(function (w) {
+    return h('div', { class: 'ln flat' }, h('div', { class: 'sk prod-img' }), h('div', null, h('div', { class: 'sk name', style: 'width:' + w + '%' }), h('div', { class: 'sk', style: 'width:22%' }))); })));
   if (!c.loading) add(b, h('h2', null, 'Method'));
   if (c.loading) { /* waiting */ }
   else if (c.method && c.method.steps.length) {
@@ -2560,7 +2596,7 @@ function renderSheet() {
     }
     list = first.concat(left.map(function (x) { return x[0]; }), list.filter(function (r) { return taken[r.title]; }));
   }
-  if (!list.length) add(body, h('p', { class: 'empty', style: 'padding:24px 16px' }, query ? 'No dinners match.' : 'None of these.'));
+  if (!list.length) add(body, h('p', { class: 'empty' }, query ? 'No dinners match.' : 'None of these.'));
   list.slice(0, 60).forEach(function (r) {
     add(body, h('button', { class: 'pick', type: 'button', onclick: function () { choose(r.title, n.night + ' is now ' + r.title + '.'); } },
       r.photo ? photo(r.photo, { cls: 'thumb', sizes: '96px', fail: function (i) { i.replaceWith(noPic()); } }) : noPic(),
@@ -2646,7 +2682,7 @@ function trouble(what) {
   if (S) { if (offline !== what) { offline = what; render(); } return; }
   var app = document.getElementById('app'); app.textContent = ''; app.removeAttribute('aria-busy');
   add(app, [head('Dinners'), h('section', { class: 'card pad' }, h('div', { class: 'stat warn', role: 'alert' }, icon('nosignal'), h('b', null, 'Couldn’t load the week'), h('p', null, what === 'No signal.' ? 'Check your signal and try again.' : what)),
-    h('button', { class: 'btn', type: 'button', onclick: function () { this.disabled = true; this.textContent = 'Trying…'; hurry(true); load(); } }, 'Try again'))]);
+    h('button', { class: 'btn primary', type: 'button', onclick: function () { this.disabled = true; this.textContent = 'Trying…'; hurry(true); load(); } }, 'Try again'))]);
 }
 if (API) try {                                       // open instantly on the last state, then refresh
   var saved = JSON.parse(localStorage.getItem('dinners-state') || 'null');
