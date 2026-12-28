@@ -1285,6 +1285,7 @@ function shopStep() {
     if (sa.last && sa.last.status === 'no slot') {
       var why = String(sa.last.detail || '');
       if (/trolley is empty/i.test(why)) return { icon: 'alert', tone: 'warn', title: 'The Coles trolley is empty', text: 'If it’s been paid for, say so here and it’s done.', act: btn('I’ve checked out', told(true, true)), short: 'Checked out' };
+      if (/set to Click/.test(why)) return { icon: 'alert', tone: 'warn', title: 'Coles is set to click and collect', text: 'Switch it to delivery in the Coles app, ' + (sa.can ? 'then tap Try again.' : 'and pick a slot when you check out.') + look, act: sa.can ? book('Try again') : null, also: paid };
       if (/being changed/.test(why)) return { icon: 'alert', tone: 'warn', title: 'An order’s being changed at Coles', text: 'Check it out again there to finish.', act: go, also: paid, short: 'Check out' };
       var odd = /has it as (.*?), not Mon/.exec(why), none = /has no delivery slots/.test(why);      // a public holiday, say
       if (odd) return { icon: 'alert', tone: 'warn', title: 'The slot’s for another day', text: 'Coles has it as ' + odd[1] + '. Change it to Monday when you check out.' + look, act: go, also: paid, short: 'Check out' };
