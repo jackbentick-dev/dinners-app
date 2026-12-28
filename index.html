@@ -1167,6 +1167,7 @@ function plainly(d) {
   if (/page has changed/i.test(d)) return 'Coles has changed its website, so the trolley can’t be filled until that’s fixed. ' + (S.who === 'p1' ? 'Ask Claude to look at it.' : S.names.p1 + ' has been told.');
   if (/everything is out/i.test(d)) return 'Coles is showing everything as out of stock, which can’t be right. Try again a bit later.';
   if (/search (isn’t loading|finds nothing)/i.test(d)) return 'The search on Coles’ website isn’t working. Try again a bit later.';
+  if (/went in twice/i.test(d)) return 'Some things went into the trolley twice. Take the extra ones out in the Coles app, then tap Try again.';
   var part = /^Part filled[^:]*: (\d+) items?/.exec(d);
   if (part) return 'It stopped after ' + part[1] + ' things. Tap Try again to add the rest.';
   return d.replace(/, so tap Try again.*$/, '. Tap Try again to finish it.').replace(/([^.!?])$/, '$1.');
