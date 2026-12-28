@@ -730,7 +730,7 @@ function reach(send, most, missed) {
 function hurry(now) { going.slice().forEach(function (g) { g.nudge(now); }); }           // back in front: what's waiting is asked again, not sat out
 function planner(q) { return 'https://script.google.com/macros/s/' + API.s + '/exec' + (q || ''); }
 function post(x) {
-  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^get/.test(x.fn), me = null;
+  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^(get|fillHere)/.test(x.fn), me = null;
   function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
   return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
     me = m;
@@ -1149,6 +1149,23 @@ function watching() {
   return !!S.watching && now - at < 36 * 6e4 && (d === 5 || d === 6 || d === 0) && hr >= 7 && hr <= 20;      // each watch lasts its half hour: quiet for longer, and it's stopped
 }
 function fillWhen() { return homeOff() ? 'once the computer at home is open' : watching() ? 'in the next few minutes' : 'at about ' + clock(nextFillCheck()); }
+// From this phone, when the computer at home isn't there (29 Dec 2026; Code.gs fillHere): Coles' own link puts the whole list in the trolley of whoever's signed in to Coles here,
+// and they pick a slot and pay there. The planner says whether it may go and what's in it: it goes in on top of what's there, so once. The ask keeps its number on the phone until
+// Coles has been opened: if the answer's lost, or the app's closed first, tapping again opens that same link and never a second lot.
+function asking(x) {
+  try {
+    if (x) localStorage.setItem('dinners-filling', JSON.stringify(x)); else if (x === null) localStorage.removeItem('dinners-filling');
+    return JSON.parse(localStorage.getItem('dinners-filling') || '{}');
+  } catch (e) { return {}; }
+}
+function fillHere() {
+  var x = asking();
+  if (x.week !== S.week.start) { x = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: 'fillHere', args: [], week: S.week.start }; asking(x); }
+  sendNow();
+  return new Promise(function (go) { (function look() { if (outbox().length) setTimeout(look, 200); else go(); })(); })            // what's just been ticked or changed is part of the list
+    .then(function () { return API ? post(x) : google_(x.fn, []); })
+    .then(function (s) { asking(null); if (s.link) location.href = s.link; return s; }, function (e) { if (e.refused) asking(null); throw e; });
+}
 // It writes when it started, and a week's shop takes it about 25 minutes. "Come back in about 15 minutes" was said again at every look (24 Dec 2026)
 function fillBy(last) {
   var m = /^Started (\d{4}-\d\d-\d\d) (\d?\d):(\d\d)/.exec(String(last.detail || ''));
@@ -1228,6 +1245,8 @@ function shopStep() {
   var o = ((S.orders && S.orders.list) || []).filter(function (x) { return String(x.order) === '1' && /^(ordered|delivered|cancelled)$/.test(x.state); })[0];
   function btn(text, go) { return h('button', { class: 'btn primary', type: 'button', onclick: go }, text); }
   function fill(text) { return btn(text, function () { act(call('requestFill'), 'Asked. The trolley fills ' + fillWhen() + '.'); tellMe(true); }); }
+  function here(text, second) { return h('button', { class: second ? 'btn' : 'btn primary', type: 'button', onclick: function () { return act(fillHere(), 'Opening Coles.'); } }, text); }
+  var toAdd = (f.left || (f.phone || {}).left || []).slice(); toAdd = toAdd.length ? ' Still to add there: ' + (toAdd.length > 1 ? toAdd.slice(0, -1).join(', ') + ' and ' : '') + toAdd[toAdd.length - 1] + '.' : '';
   function book(text) { return btn(text, function () { act(call('requestSlot'), 'Asked. The slot is booked ' + fillWhen() + '.'); tellMe(true); }); }
   // the day it opens, and the planner hasn't got there yet (it tries again at 10am, 2pm and 6pm): not "opens Friday", on that Friday
   if (!w.built && weekOff()) return { icon: 'calendar', title: 'No dinners this week', text: w.start > S.today ? 'Every night’s off, so there’s no shop. Choose a dinner if that changes, or get what you need in the Coles app.' : 'The next ones are picked on Friday morning.' };
@@ -1270,12 +1289,16 @@ function shopStep() {
     if (S.today >= w.start) return { icon: 'cart', title: 'Was this week’s shop ordered?', text: 'The trolley was filled, but nobody’s said it was paid for.', act: btn('Yes, it’s ordered', told(true)), short: 'It’s ordered',
       also: h('button', { class: 'btn', type: 'button', onclick: no }, 'No, it wasn’t') };
     var look = w.found ? ' ' + w.found + (w.found === 1 ? ' other thing was' : ' other things were') + ' in the trolley already, so look through it before you pay.' : '';
+    if (w.phone) look = toAdd;
+    var back = f.back ? ['It didn’t go in', function () { act(call('fillBack'), 'OK. It can be filled again.'); }] : null;
+    if (back && asking().week === w.start) return { icon: 'alert', tone: 'warn', title: 'Coles didn’t open', text: 'So there’s nothing in its trolley yet.', act: here('Fill the trolley') };
     // Coles' total has the paper bags in it ($2) and never the staff discount, on any of 41 orders, so it's $20 more than ours: said before she sees it there (25 Dec 2026)
     var till = !w.found && S.shopping && S.shopping.discount < 0.99 ? ' Coles will show about ' + whole(shopParts().till + 2) + ', before the staff discount.' : '';
     if (w.slot) return { icon: 'done', tone: 'ok', title: 'Ready to check out', text: 'Delivery is ' + w.slot + '. Coles holds that slot until ' + clock(w.slotHold) + '.' + till + (w.offer ? ' Your monthly 10% off can go on this shop: turn it on at checkout.' : '') + look, also: paid, short: 'Check out', act: go };
     // no slot, and too late to have one booked from here: the Coles app gives them one as they check out
-    if (toShut() <= 0) return { icon: 'clock', tone: 'warn', title: 'Monday morning has closed', text: 'Check out now and pick a later slot there.' + till + look, act: go, also: paid, short: 'Check out' };
-    if (toShut() < 30 && !sa.pending) return { icon: 'clock', tone: 'warn', title: 'Check out by ' + byThen(), text: 'Coles closes Monday morning then. Pick your slot there.' + till + look, act: go, also: paid, short: 'Check out' };
+    if (toShut() <= 0) return { icon: 'clock', tone: 'warn', title: 'Monday morning has closed', text: 'Check out now and pick a later slot there.' + till + look, act: go, also: paid, undo: back, short: 'Check out' };
+    if (toShut() < 30 && !sa.pending) return { icon: 'clock', tone: 'warn', title: 'Check out by ' + byThen(), text: 'Coles closes Monday morning then. Pick your slot there.' + till + look, act: go, also: paid, undo: back, short: 'Check out' };
+    if (w.phone) return { icon: 'done', tone: 'ok', title: 'The trolley’s ready', text: 'Pick a Monday morning slot at Coles as you check out.' + till + look, act: go, also: paid, undo: back, short: 'Check out' };
     if (sa.pending) return homeOff() ? { icon: 'clock', tone: 'warn', title: 'No delivery slot yet', text: wakeIt() + ', or pick a slot yourself when you check out.', also: paid }
       : { icon: 'clock', title: 'Getting a delivery slot', text: hears() ? 'You’ll get a notification when it’s booked.' : watching() ? 'Come back in about five minutes to check out.' : 'Come back ' + fillWhen().replace('at about ', 'after ') + ' to check out.' };
     if (sa.last && sa.last.status === 'stopped') return { icon: 'alert', tone: 'warn', title: 'The delivery slot wasn’t booked', text: 'It stopped part way. Try again, or pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
@@ -1296,17 +1319,22 @@ function shopStep() {
       text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app ' + (toShut() < 150 ? 'by ' + byThen() : 'within two hours') + '.' + look,
       act: sa.can ? book(w.slotGone ? 'Get the slot back' : 'Get a slot') : null, also: paid };
   }
+  var takeBack = w.ticks[me] ? ['Take back the approval', function () { act(call('setApproval', false), 'Approval taken back.'); }] : null;
+  // from this phone, in one go: not while the other one has asked to hold it
+  if (f.phone && (homeOff() || nextFillCheck() >= w.start) && (w.ready || !Object.keys(w.holds).length))
+    return { icon: 'done', tone: 'ok', title: w.ready ? 'Approved' : '', undo: w.ready ? takeBack : null, act: here(w.ready ? 'Fill the trolley' : 'Approve and fill the trolley'), short: w.ready ? 'Fill it' : 'Approve',
+      text: (f.last && /from the phone/.test(f.last.detail) ? 'Look in the Coles trolley first: this goes in on top of what’s there. ' : '') + (toShut() < 10 ? 'It’s too late for Monday morning, but not for later that day. ' : there().getDay() === 0 ? 'Check out by ' + byThen() + ' for Monday morning. ' : '')
+        + 'Coles opens next, with everything in its trolley. Nothing’s ordered until you check out there.' + toAdd };
   // the trolley's last chance is 8:30pm on Sunday: after that the next look is Friday's, too late for this Monday (22 Dec 2026)
   if (nextFillCheck() >= w.start) return { icon: 'alert', tone: 'warn', title: w.ready ? 'The trolley didn’t fill in time' : 'It’s too late for Monday’s delivery', text: 'It can only fill until 8:30pm on Sunday. Get what you need this week in the Coles app; the next dinners are picked on Friday.' };
-  var takeBack = w.ticks[me] ? ['Take back the approval', function () { act(call('setApproval', false), 'Approval taken back.'); }] : null;
   var half = f.last && f.last.status === 'stopped';
   if (f.pending && w.ready) return f.last && f.last.status === 'filling' ? { icon: 'cart', title: 'Filling the trolley', text: fillBy(f.last) }
     : homeOff() ? { icon: 'clock', tone: 'warn', title: half ? 'The trolley stopped part way' : 'Approved, but it can’t fill yet', text: wakeIt() + (half ? ' and it carries on' : ' and the trolley fills') + ' within half an hour.', undo: takeBack }
     : half ? { icon: 'clock', tone: 'warn', title: 'The trolley stopped part way', text: 'It carries on ' + fillWhen() + '.', undo: takeBack }
-    : lateFill(f.last) ? { icon: 'clock', tone: 'warn', title: 'The trolley hasn’t filled yet', text: 'It tries again ' + fillWhen() + '.', undo: takeBack }
+    : lateFill(f.last) ? { icon: 'clock', tone: 'warn', title: 'The trolley hasn’t filled yet', text: 'It tries again ' + fillWhen() + '.', act: f.phone ? here('Fill it from here') : null, undo: takeBack }
       : { icon: 'done', tone: 'ok', title: 'Approved', text: watching() ? 'The trolley starts filling in a minute or two. ' + (hears() ? 'You’ll get a notification when it’s ready, in about 20 minutes.' : 'Come back in about 20 minutes to check out.')
         : 'The trolley fills ' + fillWhen() + '. ' + (hears() ? 'You’ll get a notification when it’s ready' : 'Come back after that to check out') + '; you can still change things until then.', undo: takeBack };
-  if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { icon: 'alert', tone: 'warn', title: 'The trolley isn’t full yet', text: plainly(f.last.detail), act: f.can ? fill('Try again') : null, undo: takeBack };
+  if (f.last && /^(part filled|not filled)$/.test(f.last.status) && w.ready) return { icon: 'alert', tone: 'warn', title: 'The trolley isn’t full yet', text: plainly(f.last.detail), act: f.can ? fill('Try again') : null, also: f.phone ? here('Fill it from here', true) : null, undo: takeBack };
   if (w.ready) return { icon: 'done', tone: 'ok', title: 'Approved', text: f.can ? '' : 'The shopping list is on its way.', act: f.can ? fill('Fill the trolley') : null, undo: takeBack };
   // only whoever held it can let it go ahead: the other one's approval wouldn't fill it, so they aren't offered it
   if (w.holds[me]) return { icon: 'clock', title: 'On hold, as you asked', text: 'Nothing’s ordered until you approve.', act: btn('Approve and fill the trolley', approveAndFill), short: 'Approve' };
