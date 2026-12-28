@@ -1285,8 +1285,10 @@ function shopStep() {
       var why = String(sa.last.detail || '');
       if (/trolley is empty/i.test(why)) return { icon: 'alert', tone: 'warn', title: 'The Coles trolley is empty', text: 'If it’s been paid for, say so here and it’s done.', act: btn('I’ve checked out', told(true, true)), short: 'Checked out' };
       if (/being changed/.test(why)) return { icon: 'alert', tone: 'warn', title: 'An order’s being changed at Coles', text: 'Check it out again there to finish.', act: go, also: paid, short: 'Check out' };
-      return { icon: 'alert', tone: 'warn', title: /no free|has no delivery slots/.test(why) ? 'No Monday morning slot was free' : 'The delivery slot wasn’t booked',
-        text: (/needs you: sign in/i.test(why) ? plainly(why) + ' Or' : 'Try again, or') + ' pick one when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
+      var odd = /has it as (.*?), not Mon/.exec(why), none = /has no delivery slots/.test(why);      // a public holiday, say
+      if (odd) return { icon: 'alert', tone: 'warn', title: 'The slot’s for another day', text: 'Coles has it as ' + odd[1] + '. Change it to Monday when you check out.' + look, act: go, also: paid, short: 'Check out' };
+      return { icon: 'alert', tone: 'warn', title: none ? 'Coles has no slots for Monday' : /no free/.test(why) ? 'No Monday morning slot was free' : 'The delivery slot wasn’t booked',
+        text: (/needs you: sign in/i.test(why) ? plainly(why) + ' Or' : 'Try again, or') + ' pick ' + (none ? 'another day' : 'one') + ' when you check out.' + look, act: sa.can ? book('Try again') : null, also: paid };
     }
     return { icon: w.slotGone ? 'clock' : 'done', tone: w.slotGone ? 'warn' : 'ok', title: w.slotGone ? 'The delivery slot has run out' : 'The trolley’s ready',
       text: (w.slotGone ? 'The trolley’s still ready. Get the slot back' : 'It has no delivery slot yet. Get one') + ' here, then check out in the Coles app ' + (toShut() < 150 ? 'by ' + byThen() : 'within two hours') + '.' + look,
