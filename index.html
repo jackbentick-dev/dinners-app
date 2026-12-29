@@ -1044,7 +1044,7 @@ function offerPanel() {
           putOn(n, t, n.night + ' is now ' + t + '.');
         } }, 'Swap'))));
 }
-function low(s) { return /^(Greek|Japanese|Korean|Mediterranean|Middle Eastern|Thai|Vietnamese|Chinese|Malaysian|Indonesian|Asian|Indian|Sri Lankan|Persian|Moroccan|Turkish|Lebanese|Mexican|Italian|Tuscan|Spanish|French|Swedish|Hungarian|Cajun|BBQ)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
+function low(s) { return /^(Greek|Japanese|Korean|Mediterranean|Middle Eastern|Thai|Vietnamese|Chinese|Malaysian|Indonesian|Asian|Indian|Sri Lankan|Persian|Moroccan|Turkish|Lebanese|Mexican|Italian|Tuscan|Spanish|French|Swedish|Hungarian|Cajun|Dijon|Kalamata|BBQ)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); }
 function clearOffer() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* preview */ } }
 function renderDinners(app) {
   var hr = +S.now.slice(11, 13), long = S.tonight && S.tonight.recipe && S.tonight.recipe.minutes >= 120 ? S.tonight.recipe.minutes : 0;
@@ -1541,8 +1541,15 @@ function goesOn() { return !S.week.built ? ' added to the list.' : ' added to ne
 
 
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
-var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Ground cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
-  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', dried_herbs: 'Italian herbs', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple' };      // the marinade takes either, and it's an apple that's bought
+var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Whole cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
+  greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', dried_herbs: 'Italian herbs', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple',
+  white_fish_frozen: 'Frozen white fish', tuna_tin: 'Tinned tuna', dijon: 'Dijon mustard', dark_soy: 'Dark soy sauce', cayenne: 'Cayenne pepper',
+  cumin: 'Ground cumin', curry_roux: 'Golden curry sauce mix', corn: 'Corn kernels', cooking_wine: 'Chinese cooking wine', rice_sticks: 'Wide rice noodles',
+  rice_vermicelli: 'Vermicelli noodles', roasted_peppers: 'Roasted capsicum', miso: 'White miso', cheese: 'Shredded cheese', quinoa_pouch: 'Microwave quinoa and rice', panko: 'Panko breadcrumbs', frozen_beans: 'Frozen green beans',
+  chicken_cutlets: 'Chicken thigh cutlets', jalapenos: 'Pickled jalapenos', oregano: 'Dried oregano', edamame: 'Frozen edamame', olives: 'Kalamata olives',
+  chilli_oil: 'Crispy chilli oil', hummus: 'Hommus', pesto: 'Basil pesto', lettuce: 'Baby cos lettuce', cinnamon: 'Ground cinnamon',
+  turmeric: 'Ground turmeric', cardamom: 'Ground cardamom', tikka_paste: 'Tikka masala paste', red_curry_paste: 'Thai red curry paste', yellow_curry_paste: 'Thai yellow curry paste',
+  tortillas: 'Flour tortillas', fenugreek: 'Fenugreek seeds', stock_cubes: 'Vegetable stock cubes', fried_shallots: 'Crispy fried shallots' };      // the marinade takes either, and it's an apple that's bought
 function nameOf(key) { return NAMES_FOR[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' '); }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 var WORDS = { planned: ['Planned', ''], ready: ['Ready to fill', ''], waiting: ['Filling soon', ''], later: ['Not in this shop', ''],
@@ -2014,13 +2021,22 @@ function good(r) { return r.value && r.value.week < GOOD && !overbuys(r); }
 function extra(v) { return v < .005 ? 'Nothing extra' : money(v); }      // a dinner that's all at home, or bought with other nights: "$0.00" read like a fault (24 Dec 2026)
 function price(v, r) { var g = v < GOOD && !overbuys(r); return h('span', { class: g ? 'good' : null, 'aria-label': g ? extra(v) + ', good value' : null }, extra(v)); }
 function costLine(r) { return r.value ? price(costOf(r), r) : ''; }
-// one flag on the photo: a big special first ("Half price salmon"), else what it uses up from home
+// one flag on the photo: the special that takes the most off this dinner ("Half price salmon"), if that's $2 or more, or $4 at less than half off
 function valueFlag(r) {
-  var v = r.value;
-  if (!v) return '';
-  var d = v.deals.slice().sort(function (a, b) { return b.pct - a.pct; })[0];
-  if (d && d.pct >= 45) return 'Half price ' + d.key.replace(/_/g, ' ');
-  return '';
+  var d = ((r.value || {}).deals || []).filter(function (x) { return x.save >= (x.pct >= 45 ? 2 : 4); }).sort(function (a, b) { return b.save - a.save; })[0];
+  if (!d) return '';
+  var meat = /^(?:(chicken|beef|lamb|pork)_(?!stock)|(white fish)_)/.exec(d.key.replace('white_fish', 'white fish'));      // which cut is in the dinner's name, and a small card has room for about 18 letters
+  return (d.pct >= 45 ? 'Half price ' : d.pct + '% off ') + (meat ? meat[1] || meat[2] : low(nameOf(d.key)));
+}
+// does a search find it? 2: by its name or its kind; 1: by what's in it ("mince", "olives"), but not by the stock in it for "chicken", or the sauce for "fish"
+function finds(r, q) {
+  q = q.trim().toLowerCase();
+  if ((r.title + ' ' + r.protein + ' ' + r.source + ({ meatfree: ' meat-free vegetarian', fish: ' seafood' }[r.protein] || '')).toLowerCase().indexOf(q) >= 0) return 2;
+  return q.length > 2 && ((r.value || {}).keys || []).some(function (k) {
+    var n = nameOf(k).toLowerCase(), last = n.split(' ').pop();
+    if (/^(rigatoni|spaghetti|fettuccine|linguine|penne|macaroni|risoni|pasta_)/.test(k) && 'pasta'.indexOf(q) === 0) return true;
+    return last.indexOf(q) === 0 || last + 's' === q || ((n.indexOf(q) === 0 || n.indexOf(' ' + q) > 0) && (q.length > n.length - last.length || !/^(stock|sauce|oil|vinegar|powder|paste|seeds|flakes|cubes)$/.test(last)));
+  }) ? 1 : 0;
 }
 function renderRecipes(app) {
   var all = S.recipes.slice().sort(byFit), onWeek = {};
@@ -2047,7 +2063,7 @@ function renderRecipes(app) {
     } });
   function pick(k) { return function () { rxShelf = k; render(); window.scrollTo(0, 0); }; }
   var q = rxQuery.trim().toLowerCase(), sh = !q && rxShelf ? SHELVES.filter(function (s) { return s[0] === rxShelf; })[0] : null;
-  var got = q ? all.filter(function (r) { return (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(q) >= 0; }) : sh ? all.filter(sh[2]) : all;
+  var got = q ? all.filter(function (r) { return finds(r, q); }).sort(function (a, b) { return finds(b, q) - finds(a, q); }) : sh ? all.filter(sh[2]) : all;
   if (rxShelf === 'cheap' && sh) got.sort(cheapest);
   add(app, head('Recipes'));
   add(app, h('div', { class: 'inbox search' }, icon('search'), input));
@@ -2623,13 +2639,13 @@ function renderSheet() {
   S.week.nights.forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night + ' already'; });
   others(n).forEach(function (x) { if (x.recipe) taken[x.dinner] = x.night + ', they’d swap'; });
   var list = S.recipes.filter(function (r) {
-    return !r.retired && r.title !== n.dinner && (!query || (r.title + ' ' + r.protein + ' ' + r.source).toLowerCase().indexOf(query) >= 0)
+    return !r.retired && r.title !== n.dinner && (!query || finds(r, query))
       && (query || sortBy !== 'slow' || r.weekend || r.minutes >= 50);
   });
   var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return costOf(r) == null ? 999 : costOf(r); },
     healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return suits(r, n); },
     fit: function (r) { return suits(r, n); } }[sortBy];
-  list.sort(function (a, b) { return overbuys(a) - overbuys(b) || key(a) - key(b) || a.title.localeCompare(b.title); });
+  list.sort(function (a, b) { return (query ? finds(b, query) - finds(a, query) : 0) || overbuys(a) - overbuys(b) || key(a) - key(b) || a.title.localeCompare(b.title); });
   if (!query && /^(fit|slow)$/.test(sortBy)) {           // not four pastas in a row, nor what's on the week already
     var kinds = {}, left = list.filter(function (r) { return !taken[r.title]; }).map(function (r) { return [r, key(r) + 40 * overbuys(r)]; }), first = [];
     while (left.length && first.length < 10) {
