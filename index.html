@@ -1419,7 +1419,7 @@ function nightRow(n, cook) {
   var title = n.kind === 'recipe' || n.kind === 'other' ? n.dinner : n.kind === 'none' ? 'No dinner' : n.kind === 'planner' ? 'Planner picks' : 'Nothing planned';
   var pick = function () { openSheet(n); };
   return h('li', { class: 'night' + (r ? '' : ' blank') + (now ? ' now' : '') + (n.date < S.today ? ' past' : '') },
-    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? DOT : '', cook ? null : costLine(r), n.date >= S.today && bestBy(r, n.night) ? DOT + bestBy(r, n.night) : ''] : null,
+    nightParts(r && r.photo, now ? 'Tonight' : n.night.slice(0, 3) + ' ' + (+n.date.split('-')[2]), title, lost ? h('span', { class: 'warn-ink' }, lost) : r ? [mins(r.minutes), mins(r.minutes) && r.value && !cook ? DOT : '', cook ? null : costLine(r), r.many ? [DOT, 'for ' + r.many[0]] : null, n.date >= S.today && bestBy(r, n.night) ? DOT + bestBy(r, n.night) : ''] : null,
       !canSwap(n) ? null : h('button', { class: 'link n-act', type: 'button', onclick: pick, 'aria-label': (r ? 'Swap ' : 'Choose a dinner for ') + n.label }, r ? 'Swap' : 'Choose'),
       r ? function () { openRecipe(r, n.dinner, cook || (S.week.built && !n.short) ? { cook: true } : null); } : free ? pick : null,
       r ? null : n.kind === 'planner' ? 'shuffle' : n.kind === 'none' ? 'skip' : 'plus'));
@@ -2192,6 +2192,37 @@ function addUp(list) {                               // [amount, which bit of it
     return n + (/^(kg|g|ml|l)?$/.test(s.unit) ? s.unit : ' ' + s.unit + (s.n > 1 && !/^tb?sp$/.test(s.unit) ? s.unit === 'bunch' ? 'es' : 's' : '')) + (s.bit ? ' ' + s.bit : '');
   }).join(' + ');
 }
+// A night cooked for more (or fewer) than usual, "cook for six on Thursday": its shop is for that many, so its page is too (29 Dec 2026).
+// An amount as you'd measure it: 500g for 1.4 times as many is 700g, a tablespoon is one and a half, and an egg is whole.
+var ONES = /egg(?!p)|fillet|cutlet|tortilla|flatbread|pita|sausage|gherkin|radish|anise|clove|spring onion/i;
+function times(a, f, what) {
+  var m = /^(\d+(?:\.\d+)?)?([½¼¾⅓⅔])?(\s?)([a-z]*)(.*)$/i.exec((a || '').replace(/^[\d.½¼¾]+ to (?=[\d½¼¾])/, '')), u = m ? m[4].toLowerCase().replace(/(ch)es$|s$/, '$1') : '';
+  if (!m || !(m[1] || m[2])) return a || '';
+  var n = (+(m[1] || 0) + (BITS[m[2]] || 0)) * f, rest = m[5].replace(/ \((?:an?|the|\d).*\)$/, '');       // "(a small handful)" was the usual
+  if (/^(kg|l|litre)$/.test(u)) { n *= 1000; u = u === 'kg' ? 'g' : 'ml'; }
+  if (/^(g|ml)$/.test(u)) { n = n < 20 ? Math.round(n) : n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10; return (n < 1000 ? n + u : Math.round(n / 100) / 10 + (u === 'g' ? 'kg' : ' litres')) + rest; }
+  var one = /^(clove|sprig)$/.test(u) || (!u && ONES.test(what || '')), step = one ? 1 : (u === 'cup' ? n < 2 : n < 1 && /^(tsp|tbsp|teaspoon|tablespoon)$/.test(u)) ? 0.25 : 0.5;
+  n = Math.max(1, one ? Math.ceil(n - 0.25) : Math.round(n / step)) * step;
+  var w = Math.floor(n);
+  return (w || '') + ({ 0.25: '¼', 0.5: '½', 0.75: '¾' }[n - w] || '') + m[3] + (/^(clove|sprig|tin|bunch|cup|teaspoon|tablespoon)$/.test(u) ? u + (n > 1 ? (u === 'bunch' ? 'es' : 's') : '') : m[4]) + rest;
+}
+function forMany(c, f) {                             // the card with those amounts, in the list and in the steps; none of it is tomorrow's lunch
+  var M = c.method, NUMBER = { two: 2, three: 3, four: 4, five: 5, six: 6, eight: 8, ten: 10, twelve: 12 };
+  function to(u) { return { what: u.what, amount: times(u.amount, f, u.what) }; }
+  function say(t) {
+    return t.replace(/\binto (about )?(\d+|two|three|four|five|six|eight|ten|twelve)(?= (?:\w+ )?(?:meat)?(?:balls|patties|koftas|logs)\b)/i, function (x, about, n) { return 'into ' + (about || '') + Math.round((+n || NUMBER[n.toLowerCase()]) * f); })
+      .replace(/((?:\d+(?:\.\d+)?)?[½¼¾⅓⅔]?)\s?(?:g|kg|ml|tsp|tbsp|teaspoons?|tablespoons?|cups?)\b(?! each)/g, function (x, n) { return n ? times(x, f) : x; });
+  }
+  function step(s) {
+    var out = '', at = 0;
+    s.replace(new RegExp(MARK.source, 'g'), function (x, w, name, amt, i) { out += say(s.slice(at, i)) + '{' + say(w) + '|' + name + (amt ? '|' + times(amt, f, name) : '') + '}'; at = i + x.length; return x; });
+    return out + say(s.slice(at));
+  }
+  return Object.assign({}, c, {
+    use: c.use.map(function (u) { return Object.assign(to(u), { where: u.where, keys: u.keys }, u.was ? { was: to(u.was) } : {}); }),
+    method: M && M.steps ? Object.assign({}, M, { steps: M.steps.filter(function (s) { return !/^Box up lunch/.test(s); }).map(step) }) : M
+  });
+}
 function needItems(r, use, gone) {
   var sh = S.shopping, live = onShopWeek(r);
   if (use.length && r.value && (live || !isCur(r))) {      // bought for it but not on its card: listed too, so it can be taken off
@@ -2355,6 +2386,8 @@ function goneFrom(id) {                              // what those changes take 
   return edits.filter(function (e) { return e.id === id; }).reduce(function (a, e) { return a.concat(e.gone); }, []);
 }
 function cardNow(id, c) {                            // a recipe's card with those changes on it
+  var many = ((S.recipes || []).filter(function (x) { return x.id === id; })[0] || {}).many;
+  if (many && c && c.use && !c.loading) return forMany(c, many[1]);
   var mine = edits.filter(function (e) { return e.id === id; });
   if (!mine.length || !c || !c.use) return c;
   c = JSON.parse(JSON.stringify(c));
@@ -2507,7 +2540,7 @@ function openRecipe(r, title, o) {
   var wrap = h('div', { class: 'rv-wrap' }), b = h('div', { class: 'rv-body' }), h1 = h('h1', { id: 'rvTitle' }, title), hero = null;
   function bare() { hero = null; wrap.classList.add('bare'); edge(); }        // no photo: the bar and the title take its place
   if (r.photo) { hero = photo(r.photo, { cls: 'rv-hero', alt: '', eager: true, sizes: '(min-width: 720px) 720px, 100vw', fail: function (img) { img.remove(); bare(); } }); add(wrap, hero); }
-  var from = [mins(r.minutes) + soaks(r, true)];
+  var from = [mins(r.minutes) + soaks(r, true), r.many ? 'For ' + r.many[0] : ''];
   if (r.value && !o.cook) from.push(costPanel(r));
   if (r.source) from.push(r.link ? h('a', { class: 'src', href: r.link, target: '_blank', rel: 'noopener', 'aria-label': 'The original at ' + r.source }, r.source, icon('out')) : r.source);
   add(b, [h1, h('p', { class: 'rv-meta' }, from.filter(Boolean).map(function (x, i) { return i ? [DOT, x] : x; }))]);
@@ -2520,7 +2553,7 @@ function openRecipe(r, title, o) {
   if (!c.loading) add(b, h('h2', null, 'Method'));
   if (c.loading) { /* waiting */ }
   else if (c.method && c.method.steps.length) {
-    add(b, methodList(c, done));
+    add(b, methodList(cardNow(r.id, c), done));
   } else {
     if (r.book) add(b, h('p', { class: 'rv-note' }, 'It’s in ' + r.book + '.'));
     if (r.link) add(b, h('a', { class: 'btn', href: r.link, target: '_blank', rel: 'noopener' }, 'Open it at ' + (r.source || 'the recipe site')));
