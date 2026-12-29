@@ -646,7 +646,7 @@ var offline = false;
 var S = null, base = null;           // the week: as last read (base), and with any tap still on its way laid over it (S)
 var sheetFor = null, sheetNights = false, sortBy = 'fit', query = '';
 // a swap offered in a notification (dealalert.py): #swap=<date>.<recipe id>, asked about once the week has loaded
-var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#swap=(\d{4}-\d\d-\d\d)\.([a-z0-9_]+)$/.exec(location.hash));
+var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#swap=(\d{4}-\d\d-\d\d)\.([a-z0-9_]+)\W*$/.exec(location.hash));
 var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#brands' ? 'brands' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
