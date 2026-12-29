@@ -1506,7 +1506,7 @@ function shortPanel() {
   if (st.title === 'Delivered') { paid = true; gone = []; }              // it's here: what didn't come has been seen, and the nights say so
   function line(l) {
     var ns = l.enough ? [] : nights(l), swap = l.main ? ns.filter(function (n) { return !n.locked; })[0] : null;
-    return h('li', null, h('div', { class: 't' }, h('b', null, l.key ? nameOf(l.key) : cap(l.name)), h('div', null, h('span', null, joinDots([l.part ? l.part + ' went in' : '', ns.length ? 'For ' + ns.map(function (n) { return n.night + '’s ' + low(n.dinner); }).join(' and ') : l.group != null ? 'One of the usual things' : l.key && !l.enough ? '' : 'Asked for in the app'])))),
+    return h('li', null, h('div', { class: 't' }, h('b', null, l.key ? nameOf(l.key) : cap(l.name)), h('div', null, h('span', null, joinDots([l.part ? l.part + ' went in' : '', ns.length ? 'For ' + ns.map(function (n) { return n.night + '’s ' + low(n.dinner); }).join(' and ') : l.group != null || l.usual ? 'One of the usual things' : l.key && !l.enough ? '' : 'Asked for in the app'])))),
       swap ? h('button', { class: 'link', type: 'button', 'aria-label': 'Swap ' + swap.label, onclick: function () { openSheet(swap); } }, 'Swap') : null);
   }
   gone.sort(function (a, b) { return (b.main ? 1 : 0) - (a.main ? 1 : 0); });
@@ -1778,8 +1778,9 @@ function hints(v) {
     var bare = wordsIn(name.split('(')[0]).filter(function (x) { return !/^\d/.test(x); }), is = bare[bare.length - 1] || n[0];       // what it is, by its last word: Greek yoghurt, not yoghurt pouches
     var at = all_ === bare.map(oneOf).join(' ') || [key.replace(/_/g, ' ')].concat(also || []).some(function (a) { return all_ === wordsIn(a).map(oneOf).join(' '); }) ? 0 : same(q[q.length - 1], is) ? 1 : starts(q[0])(n[0]) || starts(q[0])(is) ? 2 : n.some(starts(q[0])) ? 3 : 4;
     var some = !m && few && /[^s]s$/.test(at < 2 ? q[q.length - 1] : is) ? few : 0, has = m ? [] : onList(S, { ref: ref, key: key });       // "onions" is a few of them and "onion" one (Code.gs few_); half typed, it's as what's offered says
-    all.push({ name: name, ref: ref, key: key, each: each, pic: pic || ref, qty: m ? (ref ? packsOf(+m[1], per) : +m[1]) : some || usual || 1, n: m ? +m[1] : few ? some || 1 : 0, at: at, whole: q.every(function (t) { return more.some(function (x) { return same(t, x); }); }),
-      on: has.length > 0 && !(some && has.every(function (l) { return buyQty(l) < some; })) });
+    var qty = m ? (ref ? packsOf(+m[1], per) : +m[1]) : some || usual || 1;
+    all.push({ name: name, ref: ref, key: key, each: each, pic: pic || ref, qty: qty, n: m ? +m[1] : few ? some || 1 : 0, at: at, whole: q.every(function (t) { return more.some(function (x) { return same(t, x); }); }),
+      on: has.some(function (l) { return l.left != null ? withAsk(l, qty) <= buyQty(l) : !some || buyQty(l) >= some; }) });      // a dinner's onion isn't one for "onion", if it uses it
   }
   sh.regulars.concat(sh.regularsOff || []).forEach(function (r) { offer(r.name, r.of || r.ref, '', r.each, r.pic, r.per, r.n); });
   var usual = all.length;
@@ -1789,6 +1790,8 @@ function hints(v) {
   out.half = out.length > 0 && out[0].at < 3 && q[q.length - 1].length > 3 && !all.some(function (o) { return o.whole; });
   return out;
 }
+// how many a line comes to, when n of it are asked for: that many, and of a dinner's, on top of what the dinners use up (Code.gs onAnyway)
+function withAsk(l, n) { return l.left == null ? n : (l.dinnersQty || l.qty) + Math.max(0, Math.ceil(n - l.left)); }
 // the lines that are this thing already (o: its ref and key): on this week's list, or once that's filled, on next week's
 function onList(s, o) {
   var sh = s.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
@@ -1807,7 +1810,10 @@ function askNow(v, o) {                                // o: what was picked (hi
       (s.week.built ? [] : [o.ref].concat((s.shopping.dinners || []).filter(function (x) { return o.key && x.key === o.key; }).map(function (x) { return x.ref; })))
         .forEach(function (r) { if (E[r] && E[r].qty != null && E[r].qty < l.qty) delete E[r]; });
       on = onList(s, o);
-      on.forEach(function (x) { if (l.qty > buyQty(x)) { if (x.own == null && x.for && x.each != null) { x.own = x.qty * x.each; x.dinnersQty = x.qty; } x.qty = x.plan = l.qty; } });
+      (function (x) {
+        var n = x ? withAsk(x, l.qty) : 0;
+        if (x && n > buyQty(x)) { if (x.own == null && x.for && x.each != null) { x.own = x.qty * x.each; x.dinnersQty = x.qty; } x.qty = x.plan = n; }
+      })(on.filter(function (x) { return o.key && x.key === o.key; }).pop() || on[0]);
     }
     if (!on.length && !a.some(function (x) { return x.what.toLowerCase() === v.toLowerCase(); })) a.push(l);
   }, p, heard(v), function () {
