@@ -2242,7 +2242,7 @@ function forMany(c, f) {                             // the card with those amou
     return out + say(s.slice(at));
   }
   return Object.assign({}, c, {
-    use: c.use.map(function (u) { return Object.assign(to(u), { where: u.where, keys: u.keys }, u.was ? { was: to(u.was) } : {}); }),
+    use: c.use.map(function (u) { return Object.assign(to(u), { where: u.where, keys: u.keys }, u.was ? { was: Object.assign(to(u.was), { keys: u.was.keys }) } : {}); }),
     method: M && M.steps ? Object.assign({}, M, { steps: M.steps.filter(function (s) { return !/^Box up lunch/.test(s); }).map(step) }) : M
   });
 }
@@ -2637,6 +2637,39 @@ function offList(steps, use) {
   if (use.length) steps.forEach(function (s) { MARK.lastIndex = 0; while ((m = MARK.exec(s))) if (!lineOf(use, m)) gone.push(m[1].toLowerCase()); });
   return gone;
 }
+// what's been put in another's place goes by its own name in every step, not only where it's first named: "Top with the lamb", of beef (31 Dec 2026). The marks stay as they are, for stepText
+function singular(w) { return /(chilli|ch|sh|o)es$/i.test(w) ? w.slice(0, -2) : /[^aeiou]ies$/i.test(w) ? w.slice(0, -3) + 'y' : /[^su]s$/i.test(w) ? w.slice(0, -1) : w; }      // limes: lime, asparagus: asparagus
+function plural(w) { return /s$/i.test(w) ? w : /(chilli|ch|sh|o)$/i.test(w) ? w + 'es' : /[^aeiou]y$/i.test(w) ? w.slice(0, -1) + 'ies' : w + 's'; }
+function inMethod(steps, use) {
+  var MEAT = /^(chicken|beef|lamb|pork|turkey)$/, CUT = /^(thigh|breast|cutlet)s?$/, says = [], names = [];
+  function say(from, to, many) { says.push({ from: from, to: to, many: many, rx: from.split(' ').map(function (w, i, all) { w = w.replace(/[^\w\s-]/g, '.'); return i < all.length - 1 ? w : '(?:' + plural(w) + '|' + singular(w) + ')'; }).join(' ') }); }
+  use.forEach(function (u) {
+    names.push(' ' + u.what.replace(/,.*/, '').toLowerCase() + ' ');
+    var o = u.was && (u.was.keys || [])[0], k = (u.keys || [])[0];
+    if (!u.was || u.was.what === u.what || (o && (o === k || use.some(function (x) { return x !== u && (x.keys || [])[0] === o; })))) return;      // some of it's still in
+    var now = low(k ? nameOf(k) : u.what.replace(/,.*/, '').replace(BIT, '')), to = now.toLowerCase().split(' ').map(singular), from = o ? [nameOf(o).toLowerCase()] : [], many = o && /s$/.test(from[0]);
+    steps.forEach(function (s) { s.replace(MARK, function (x, w, name, amt) { if (lineOf(use, [x, w, name, amt]) === u) from.push(w.replace(BIT, '').toLowerCase()); return x; }); });
+    from.forEach(function (f) {
+      var left = f.split(' ').filter(function (w) { return to.indexOf(singular(w)) < 0; }), fresh = to.filter(function (w) { return f.split(' ').map(singular).indexOf(w) < 0; });
+      if (!left.length) return;                        // broccoli, and it's baby broccoli now
+      say(f, now, o ? many : /s$/.test(f));
+      left.forEach(function (w) { var kind = MEAT.test(w) ? MEAT : CUT.test(w) ? CUT : null; if (kind && w !== f) say(w, fresh.filter(function (x) { return kind.test(x); })[0] || now, false); });      // the lamb, the thighs
+    });
+  });
+  if (!says.length) return steps;
+  says.sort(function (a, b) { return b.from.split(' ').length - a.from.split(' ').length || b.from.length - a.from.length; });
+  var rx = new RegExp('\\b(an? )?(' + says.map(function (x) { return x.rx; }).join('|') + ')\\b', 'gi');
+  function plain(s) {
+    return s.replace(rx, function (x, an, w, at) {
+      var c = w.toLowerCase(), hit = says.filter(function (y) { return new RegExp('^' + y.rx + '$').test(c); })[0], next = (/^ ([\w-]+)/.exec(s.slice(at + x.length)) || [])[1], last = (/([\w-]+) $/.exec(s.slice(0, at) + (an || '')) || [])[1];
+      if (/^no$/i.test(last)) return x;                 // no honey before he turns one
+      if (names.some(function (n) { return (next && n.indexOf(' ' + c + ' ' + next.toLowerCase()) >= 0) || (last && n.indexOf(last.toLowerCase() + ' ' + c + ' ') >= 0); })) return x;      // the fish sauce, the spring onions
+      var to = /^(chips|bowls)$/.test(next) ? singular(hit.to) : /s$/.test(c) === !!hit.many ? hit.to : hit.many ? singular(hit.to) : plural(hit.to);      // flour tortilla chips
+      return (an ? an.charAt(0) + (/^[aeiou]/i.test(to) ? 'n ' : ' ') : '') + (/^[A-Z]/.test(w) && (/^[a-z]/.test(low(cap(c))) || /(^|[.!?\n] ?)$/.test(s.slice(0, at))) ? cap(to) : to);
+    });
+  }
+  return steps.map(function (s) { return s.split(/(\{[^{}]*\})/).map(function (x, i) { return i % 2 ? x : plain(x); }).join(''); });
+}
 function stepText(t, use, gone) {
   var out = [], at = 0, m, rx = new RegExp(MARK.source, 'g'), no = gone && gone.length ? new RegExp('\\b(' + gone.map(function (w) { return w.replace(/[^\w\s-]/g, '.'); }).join('|') + ')\\b', 'i') : null;
   function plain(s) { if (no) s.split(no).forEach(function (x, i) { if (x) out.push(i % 2 ? h('s', null, x) : x); }); else out.push(s); }
@@ -2647,7 +2680,7 @@ function stepText(t, use, gone) {
     times(t.slice(at, m.index));
     at = rx.lastIndex;
     var hit = lineOf(use, m);
-    var words = hit && hit.was && hit.was.what !== hit.what ? hit.what.charAt(0).toLowerCase() + hit.what.slice(1) : m[1];
+    var words = hit && hit.was && hit.was.what !== hit.what ? low(hit.what) : m[1];
     out.push(h(hit || !use.length ? 'b' : 's', null, words));
     // "half the oil": the amount is all of it, so it says so; a lone 1 says nothing ("the carrot 1")
     var part = /\b(half|quarter|thirds?|most|some|little|one|two|rest|last|handful|splash|tin|(?:table|tea)?spoon(?:ful)?s?|squeeze)\b( of)?( an?| the)?( juice of)?( the)?( chopped)? $/i.test(t.slice(0, m.index));
@@ -2657,7 +2690,7 @@ function stepText(t, use, gone) {
   return out;
 }
 function methodList(c, done) {
-  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps', role: 'group', 'aria-label': 'Steps' }), gone = offList(c.method.steps, c.use || []);
+  var ol = h('ol', { class: 'rv-steps', id: 'rvSteps', role: 'group', 'aria-label': 'Steps' }), gone = offList(c.method.steps, c.use || []), steps = inMethod(c.method.steps, c.use || []);
   function mark() {                                    // the first one not ticked is the one you're up to
     var up = false;
     [].forEach.call(ol.children, function (li, i) {
@@ -2666,7 +2699,7 @@ function methodList(c, done) {
       li.setAttribute('aria-pressed', String(!!done[i]));
     });
   }
-  c.method.steps.forEach(function (s, i) {
+  steps.forEach(function (s, i) {
     var cut = s.indexOf('\n'), tap = function () { done[i] = !done[i]; mark(); };
     add(ol, h('li', { role: 'button', tabindex: '0', onclick: tap, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } },
       cut > 0 ? h('span', { class: 'st' }, s.slice(0, cut)) : null, h('span', { class: 'tx' }, stepText(s.slice(cut + 1), c.use || [], gone))));
