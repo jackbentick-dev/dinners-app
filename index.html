@@ -1555,6 +1555,9 @@ function fineOp(what) { return ['addRequest', ['pantry', 'fine for ' + what], ['
 function goesOn() { return !S.week.built ? ' added to the list.' : ' added to next week’s list. Need it ' + (toShut() > 0 ? 'on Monday? Add it in the Coles app by ' + byThen() + '.' : 'sooner? Use the Coles app.'); }      // "the list" until it's filled, then the trolley, then the order (22 Dec 2026: it went by all three at once)
 
 
+// not needed after all, and in there already: what it comes out of, while it still can (30 Dec 2026: it was "in the trolley" after they'd paid, and after it had come)
+function takeOut() { var t = shopStep().title; return /^(Ordered|Arriving today)$/.test(t) ? (toShut() > 0 ? 'order' : 'coming') : t === 'Delivered' ? '' : 'trolley'; }
+
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
 var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Whole cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
   greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', dried_herbs: 'Italian herbs', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple',
@@ -1602,7 +1605,7 @@ function renderShopping(app) {
   all.forEach(function (l) { states[l.status] = (states[l.status] || 0) + 1; });
   var plain = unsaid(states);
   function fixed(l) { return /^(waiting|trolley|ordered|delivered|missed|removed)$/.test(l.status) || (w.built && l.status === 'later'); }   // in the trolley or on its way: as it is
-  var changing = all.some(function (l) { return !fixed(l); });
+  var changing = all.some(function (l) { return !fixed(l); }), outOf = /^(trolley|order)$/.test(takeOut()) ? 'Not needed: take it out in the Coles app' : '';
 
   // ---- the total, where the shop is up to, and the one thing to tap
   var big = document.createTextNode(sh.paid != null ? money(sh.paid) : whole(P.total));
@@ -1713,7 +1716,7 @@ function renderShopping(app) {
     var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), much = packs(l, got ? planOf(l) || l.qty : buyQty(l)), title = nameOf(l.key);
     var over = !fix && !got && (more(l) || (E[l.ref] || {}).qty);      // more than the dinners need: how many is theirs to say, down to what the dinners use (24 Dec 2026)
     return row({ pic: l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key),
-      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : joinDots(more(l) || [noneOf(l.key) ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
+      sub: got ? (fix ? outOf : GOT) : joinDots(more(l) || [noneOf(l.key) ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nightsFor(l.for)]), deal: dealNote(l.deal), price: fix ? note(l, got) : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
       go: fix ? null : function () {
         if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
         popped = null;
@@ -1721,7 +1724,7 @@ function renderShopping(app) {
         if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, [homeOp(l.key, 'gone')], null, false);
       } });
   }
-  function leftRow(l) { return row({ pic: l.ref, name: nameOf(l.key), sub: l.status === 'trolley' ? 'Not needed: take it out in the Coles app' : l.qty > 1 ? l.qty + ' of them' : '', price: note(l) }); }
+  function leftRow(l) { return row({ pic: l.ref, name: nameOf(l.key), sub: l.status === 'trolley' ? outOf || 'Not needed' : l.qty > 1 ? l.qty + ' of them' : '', price: note(l) }); }
   function homeRow(u, op, msg) {
     var title = nameOf(u.key);
     return row({ pic: u.id, name: title, got: true, role: 'checkbox', say: title + ', got it at home', mark: tick(true), sub: nightsFor(u.for), go: function () { popped = null; needAct(u.key, [op], msg, false); } });
@@ -1748,7 +1751,7 @@ function renderShopping(app) {
     if (noneOf(l.ref) && !l.pic) sub = 'None at Coles';
     if (e && e.qty != null && !got && !l.off && e.qty !== planOf(l)) sub = joinDots([sub, 'was ' + planOf(l)]);
     return row({ pic: l.pic || l.ref, name: name, got: got, role: 'checkbox', say: name + ', got it', mark: fix ? null : tick(got, popped === l.ref),
-      sub: got ? (fix ? 'Not needed: take it out in the Coles app' : GOT) : sub, deal: dealNote(l.deal), price: fix ? [q > 1 && !got ? q + ' for ' : '', note(l, got)] : got ? wasPrice(l) : priceOf(l), qty: fix ? null : qtyPick(l, name, q || planOf(l) || 1),
+      sub: got ? (fix ? outOf : GOT) : sub, deal: dealNote(l.deal), price: fix ? [q > 1 && !got ? q + ' for ' : '', note(l, got)] : got ? wasPrice(l) : priceOf(l), qty: fix ? null : qtyPick(l, name, q || planOf(l) || 1),
       go: fix ? null : function () { popped = got ? null : l.ref; setQty(l, name, got || l.off ? putBack(l) : 0); } });
   }
   function why(r) { return r.off && buyQty(r) ? 'Added this week' : cap(String(r.why || '').replace(/^overdue: /i, '').replace(/; ask to add it$/i, '').replace(/(\d) (?=[A-Z])/, '$1\u00a0')); }
@@ -2314,7 +2317,7 @@ function needItems(r, use, gone) {
 // leftovers.csv, so later weeks know it's there). Need it undoes both. The Mac never takes things out of the trolley.
 function dontNeed(L, k, label, off, others, inTrolley, saidHave, say, went) {
   var msg = off ? (say || label) + ' taken off the list and counted at home' + (others.length ? ' (it was for ' + others.join(' and ') + ' too)' : '')
-      + (inTrolley && went ? '. It’s in the trolley: take it out in the Coles app.' : '.') : (say || label) + ' back on the list.';
+      + { trolley: '. It’s in the trolley: take it out in the Coles app.', order: '. It’s in the order: take it out in the Coles app.', coming: '. It’s coming with the order.', '': '.' }[inTrolley && went ? takeOut() : ''] : (say || label) + ' back on the list.';
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
   var sets = inTrolley || !k || !off, e = ((S.shopping || {}).edits || {})[L.ref], was = e ? e.qty : null, un = function () { if (sets) setQty(L, label, was); };
   if (sets) setQty(L, label, off ? 0 : putBack(L));
