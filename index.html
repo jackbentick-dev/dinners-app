@@ -1561,7 +1561,7 @@ function takeOut() { var t = shopStep().title; return /^(Ordered|Arriving today)
 // ---- the Shopping tab: everything the week buys, where each thing is up to, and what it counts on at home ----
 var NAMES_FOR = { soy: 'Soy sauce', cloves_spice: 'Whole cloves', bicarb: 'Bicarb soda', cooking_oil: 'Cooking oil',
   greek_yoghurt: 'Greek yoghurt', zaatar: 'Za’atar', mixed_herbs: 'Basil', dried_herbs: 'Italian herbs', fresh_chilli: 'Fresh chilli', wraps: 'Flatbread', pear: 'Apple',
-  white_fish_frozen: 'Frozen white fish', tuna_tin: 'Tinned tuna', dijon: 'Dijon mustard', dark_soy: 'Dark soy sauce', cayenne: 'Cayenne pepper',
+  white_fish_frozen: 'Frozen white fish', white_fish_barramundi: 'Barramundi', tuna_tin: 'Tinned tuna', dijon: 'Dijon mustard', dark_soy: 'Dark soy sauce', cayenne: 'Cayenne pepper',
   cumin: 'Ground cumin', curry_roux: 'Golden curry sauce mix', corn: 'Corn kernels', cooking_wine: 'Chinese cooking wine', rice_sticks: 'Wide rice noodles',
   rice_vermicelli: 'Vermicelli noodles', roasted_peppers: 'Roasted capsicum', miso: 'White miso', cheese: 'Shredded cheese', quinoa_pouch: 'Microwave quinoa and rice', panko: 'Panko breadcrumbs', frozen_beans: 'Frozen green beans',
   chicken_cutlets: 'Chicken thigh cutlets', jalapenos: 'Pickled jalapenos', oregano: 'Dried oregano', edamame: 'Frozen edamame', olives: 'Kalamata olives',
@@ -2146,7 +2146,7 @@ function turned(k, r) { return turning[k] && !(S.week.built && onShopWeek(r)) ? 
 // else the pack this dinner would buy, else the bottle or jar the recipe's words name, else the usual product
 function itemPic(it, r) {
   var k = it.key, pics = S.pics || {}, v = r.value || {}, id = function (x) { return /^\d{4,8}$/.test(x || '') ? String(x) : ''; }, t = turned(k, r);
-  if (t) return t.pic;
+  if (t || it.u.pic) return t ? t.pic : it.u.pic;
   var L = shopLine(k, r);
   var got = (L && (id(L.ref) || id(L.pic))) || (k && v.prod && id(v.prod[k]));
   if (got) return got;
@@ -2199,7 +2199,7 @@ function oneEach(use, r) {
     if (p.length < 2) return p[0].u;
     var alike = p.every(function (x) { return x.head.toLowerCase() === p[0].head.toLowerCase(); }), whole = p.filter(function (x) { return !x.bit; })[0] || p[0];
     return { what: alike ? p[0].head : whole.head.replace(BIT, ''), amount: addUp(p.map(function (x) { return [x.u.amount, alike ? '' : x.bit]; })), keys: p[0].u.keys, where: p[0].u.where, ref: p[0].u.ref,
-      saving: p.some(function (x) { return x.u.saving; }), parts: p.map(function (x) { return x.u; }) };
+      saving: p.some(function (x) { return x.u.saving; }), as: p[0].u.as, pic: p[0].u.pic, parts: p.map(function (x) { return x.u; }) };
   });
 }
 function addUp(list) {                               // [amount, which bit of it], ... -> "4 tbsp juice + wedges"
@@ -2305,7 +2305,7 @@ function needItems(r, use, gone) {
     return it;
   });
   items.forEach(function (it) {                     // changed a moment ago: what it costs, and whether it's at home, comes with the answer
-    if (it.u.saving && !it.key) { it.buy = true; it.move = null; it.pending = true; }
+    if (it.u.saving && (!it.key || it.u.as)) { it.buy = true; it.move = null; it.pending = true; }
   });
   items.forEach(function (it) {                     // moved a moment ago: shown where it's going
     if (!flips.hasOwnProperty(it.id) || it.buy === !flips[it.id]) return;
@@ -2423,16 +2423,36 @@ function wantOptions(again) {
 function optsFor(k) { return !k || !S.optionsV ? [] : OP ? OP.map[k] || [] : null; }      // null: on their way
 function optName(k, id) { return ((optsFor(k) || []).filter(function (o) { return o[0] === id; })[0] || [])[1] || ''; }
 function chosenFor(k) { return turning[k] ? turning[k].to : (S.chose || {})[k] || '0'; }
-// what's bought now, then the rest as the planner has them, the best first: [{id, name, size, each, deal, out, per}]
-function optCards(k, now, list, line) {
+// what can go in its place in this one dinner, as [the other food, how much of it, the pack of it to show]: breast for thighs. Nothing nobody here eats
+function swapsFor(k) { return ((OP && OP.swaps && OP.swaps[k]) || []).filter(function (s) { return ((S.opts || {}).no || []).indexOf(s[0]) < 0 && (optsFor(s[0]) || []).length; }); }
+// what that dinner's made of is in the trolley or at home already, so it's too late for another food: the week that's filled, or what's left of this one while next week's is up
+function shopped(r) { return onShopWeek(r) ? !!S.week.built : isCur(r) || (S.lastWeek || []).some(function (n) { return n.recipe && n.recipe.id === r.id && n.date >= S.today; }); }
+// and on this line: what the recipe had there before it was changed (null: put back), what else could have gone in for that (1), and what can for what's there now
+function swapsHere(it) {
+  var seen = {}, was = (it.u.parts || [it.u]).filter(function (u) { return u.was; })[0], from = ((was && was.was.keys) || []).filter(function (x) { return x !== it.key && (optsFor(x) || []).length; })[0];
+  seen[it.key] = 1;
+  return (from ? [[from, null, '']].concat(swapsFor(from).map(function (s) { return s.concat(1); })) : []).concat(swapsFor(it.key)).filter(function (s) { var no = seen[s[0]]; seen[s[0]] = 1; return !no; });
+}
+function swapName(what, as) { var m = /^([^,]*)(,.*)?$/.exec(what); return nameOf(as) + (BIT.exec(m[1]) || [''])[0] + (m[2] || ''); }      // "Lime juice, to serve": lemon juice, to serve
+function swapAmount(a, by) {                         // two limes are one lemon; what's weighed or spooned is as much of either
+  var m = /^([\d.]+) ?(\w*)$/.exec(by || ''), n = /^((?:\d+(?:\.\d+)?)?[½¼¾⅓⅔]?) ?(bunch(?:es)?|sprigs?|heads?|fillets?)?$/i.exec(a || '');
+  if (!m || !n || !n[1]) return a;
+  return times(n[1] + (!m[2] ? n[2] ? ' ' + n[2] : '' : m[2] === 'each' ? '' : m[2] === 'g' ? 'g' : ' ' + m[2]), +m[1], '');
+}
+// what's bought now, then the rest as the planner has them, the best first, and what can go in its place: [{id, name, size, each, deal, out, per, as}]
+function optCards(k, now, list, line, swaps) {
   var o = S.opts || {}, week = o.week || {}, usual = o.usual || {}, big = 0, differ = false;
-  var cards = list.map(function (x) {
+  var card = function (x) {
     var w = week[x[0]] || [], was = usual[x[0]] != null ? usual[x[0]] : x[3], each = w[0] != null ? w[0] : was;
     return { id: x[0], name: x[1], size: x[2], each: each, g: x[4], out: (o.out || []).indexOf(x[0]) >= 0, deal: w[1] ? w[1] + ' for ' + money(w[1] * w[2]).replace(/\.00$/, '') : was != null && each < was * .9 ? offBy(Math.round((1 - each / was) * 100)) : '' };
-  });
+  }, cards = list.map(card);
   var at = cards.map(function (c) { return c.id; }).indexOf(now);
   if (at > 0) cards.unshift(cards.splice(at, 1)[0]);
   if (at < 0 && now) cards.unshift({ id: now, name: line && (line.ref === now || line.pic === now) ? line.name : nameOf(k), size: '', each: line ? line.each : null, g: null, out: false, deal: '' });      // what stands in for it this week
+  (swaps || []).forEach(function (s) {                 // the one of it that would be bought: what's picked, else ours, whichever Coles has
+    var its = optsFor(s[0]).map(card), id = +chosenFor(s[0]) ? chosenFor(s[0]) : s[2], c = its.filter(function (x) { return x.id === id; })[0];
+    cards.push(Object.assign(c && !c.out ? c : its.filter(function (x) { return !x.out; })[0] || c || its[0], { as: s }));
+  });
   cards.forEach(function (c) { if (c.g && c.g !== big) { differ = differ || !!big; big = Math.max(big, c.g); } });
   cards.forEach(function (c) {                         // by weight only where the packs differ, and all of them by the same
     var m = /\d ?m?l\b/i.test(c.size), lot = big >= 1000 ? 1000 : 100;
@@ -2451,14 +2471,15 @@ function optPhoto(id) {
     onerror: function () { if (small && this.src !== small) this.src = small; else this.replaceWith(optPhoto('')); } });
 }
 function openPick(it, r, can) {
-  var f = document.getElementById('edit'), k = it.key, now = (S.week.built && onShopWeek(r) && +chosenFor(k) ? chosenFor(k) : '') || itemPic(it, r), list = optsFor(k), cards = optCards(k, now, list || [], shopLine(k, r)), at = -1;
+  var f = document.getElementById('edit'), k = it.key, now = (S.week.built && onShopWeek(r) && +chosenFor(k) ? chosenFor(k) : '') || itemPic(it, r), list = optsFor(k), at = -1;
+  var cards = optCards(k, now, list || [], shopLine(k, r), can && !shopped(r) ? swapsHere(it) : []);
   optWait = list ? null : [it, r, can];
   if (!list) wantOptions(true);
   f.textContent = '';
   var top = h('div', { class: 'grab' }, h('div', { class: 'top' }, h('div', null, h('h2', { id: 'editTitle' }, it.u.what), it.u.amount ? h('p', { class: 'fine' }, amountOf(it.u)) : null),
     h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Close', onclick: closeEdit }, icon('close', true))));
   var rail = h('div', { class: 'opts', role: 'group', 'aria-label': 'At Coles', onscroll: mark }, cards.map(function (c) {
-    return h('button', { class: 'opt', type: 'button', 'aria-current': c.id === now ? 'true' : null, onclick: function () { this.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest', inline: 'center' }); } },
+    return h('button', { class: 'opt', type: 'button', 'aria-current': c.id === now && !c.as ? 'true' : null, onclick: function () { this.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'nearest', inline: 'center' }); } },
       optPhoto(c.id), h('b', null, c.name), h('span', { class: 'opt-s' }, joinDots([sizeWords(c.size), c.per])),
       c.out ? h('span', { class: 'opt-p out' }, 'None at Coles') : h('span', { class: 'opt-p' }, c.each == null ? null : money(c.each), c.deal ? h('i', null, c.deal) : null));
   }), list ? null : [0, 1].map(function () { return h('div', { class: 'opt', 'aria-hidden': 'true' }, h('span', { class: 'opt-pic blank' }), h('b', { class: 'sk' }, '\u00a0')); }));
@@ -2469,15 +2490,15 @@ function openPick(it, r, can) {
     if (i === at) return;
     at = i;
     [].forEach.call(rail.children, function (el, n) { el.classList.toggle('at', n === at); });
-    var c = cards[at], same = !!c && c.id === now;
+    var c = cards[at], same = !!c && c.id === now && !c.as;
     go.className = same ? 'btn' : 'btn primary'; go.disabled = !c || (c.out && !same);
-    go.textContent = same ? 'Keep this one' : 'Buy this one';
+    go.textContent = same ? 'Keep this one' : c && c.as ? 'Use in this dinner' : 'Buy this one';
     if (c) go.setAttribute('aria-label', go.textContent + ': ' + c.name); else go.removeAttribute('aria-label');
   }
   f.onsubmit = function (e) {
     e.preventDefault();
     var c = cards[at];
-    if (!more || !c || c.id === now) closeEdit(); else pick(k, c.id, c.id, now, c.name);
+    if (more && c && c.as) swapIn(it, c.as, c.id, now); else if (!more || !c || c.id === now) closeEdit(); else pick(k, c.id, c.id, now, c.name);
   };
   add(f, [top, rail, more ? h('div', { class: 'actions' }, go) : null, h('div', { class: 'opt-more' },
     chosenFor(k) !== '0' && list ? h('button', { class: 'link', type: 'button', onclick: function () { pick(k, '0', (list[0] || [now])[0], now, 'The planner picks it'); } }, 'Let the planner pick') : null,
@@ -2501,6 +2522,14 @@ function pick(k, to, show, before, what, back) {
   act(p, null).then(function () { if (turning[k] && turning[k].no === no) delete turning[k]; if (reading) refreshNeed(); else render(); });
 }
 
+// another food in its place: a change to this recipe, and every other dinner stays as it was (31 Dec 2026). A thing it uses in two places changes in both
+function swapIn(it, s, pic, before) {
+  var at = rvNow, back = s[1] === null, us = (it.u.parts || [it.u]).filter(function (u) { return u.was || !(back || s[3]); });
+  var was = us.map(function (u) { var own = u.was || u.added; return [u.ref, own ? u.what : null, own ? u.amount : '']; });
+  us.forEach(function (u) { var o = s[3] ? u.was : u; saveItem(u.ref, back ? null : swapName(o.what, s[0]), back ? '' : swapAmount(o.amount, s[1]), false, { at: at, as: s[0], pic: pic }); });
+  toast(nameOf(s[0]) + ' in this dinner from now on.', function () { was.forEach(function (w) { saveItem(w[0], w[1], w[2], false, { at: at, as: it.key, pic: before }); }); });
+}
+
 // ---- change the recipe itself: tap an item for its name and amount, or to take it out; it stays changed, and the cost
 // and the shop follow (19 Dec 2026). The original is always kept, so any of it can be put back. ----
 var edits = [], editRefs = {}, editNo = 0, editTurn = Promise.resolve();      // changes not saved yet, in order; they're sent one at a time
@@ -2516,11 +2545,12 @@ function cardNow(id, c) {                            // a recipe's card with tho
   c = JSON.parse(JSON.stringify(c));
   mine.forEach(function (e) {
     var ref = refOf(e), u = c.use.filter(function (x) { return x.ref === ref; })[0];
-    var back = function (x) { x.what = x.was.what; x.amount = x.was.amount; x.keys = []; x.was = null; x.saving = true; };
+    var as = function (x) { x.keys = e.as ? [e.as] : []; x.as = e.as; x.pic = e.pic; };
+    var back = function (x) { x.what = x.was.what; x.amount = x.was.amount; as(x); x.was = null; x.saving = true; };
     if (ref === 'all') { c.use = c.use.filter(function (x) { return !x.added; }); c.use.forEach(function (x) { if (x.was) back(x); }); c.edited = 0; }
     else if (e.what === null) { if (u && u.was) back(u); }
     else if (e.what === '') c.use = c.use.filter(function (x) { return x !== u; });
-    else if (u) { if (!u.was && !u.added) u.was = { what: u.what, amount: u.amount }; if (u.what !== e.what) u.keys = []; u.what = e.what; u.amount = e.amount; u.saving = true; }
+    else if (u) { if (!u.was && !u.added) u.was = { what: u.what, amount: u.amount, keys: u.keys }; if (u.what !== e.what) as(u); u.what = e.what; u.amount = e.amount; u.saving = true; }
     else c.use.push({ what: e.what, amount: e.amount, where: '', keys: [], ref: e.tmp || ref, saving: true });
   });
   return c;
@@ -2559,13 +2589,14 @@ function closeEdit() {
   if (document.activeElement) document.activeElement.blur();
   document.getElementById('recipe').focus({ preventScroll: true });
 }
-// shown changed at once, with the app free to use; the answer brings the exact cost, or the change goes back if it didn't save
-function saveItem(ref, what, amount, msg) {
-  ref = editRefs[ref] || ref;                        // an added item saved while its sheet was open
-  var id = rvNow.id, r = rvNow.r, card = cardNow(id, S.cards[id] || rvNow.c), u = card.use.filter(function (x) { return x.ref === ref; })[0];
+// shown changed at once, with the app free to use; the answer brings the exact cost, or the change goes back if it didn't save.
+// msg false: it's been said. to: {at: the recipe it's in, which may have been closed since; as, pic: what it is then, and the product to show meanwhile}
+function saveItem(ref, what, amount, msg, to) {
+  to = to || { at: rvNow }; ref = editRefs[ref] || ref;      // an added item saved while its sheet was open
+  var at = to.at, id = at.id, r = at.r, card = cardNow(id, S.cards[id] || at.c), u = card.use.filter(function (x) { return x.ref === ref; })[0];
   if (document.body.classList.contains('editing')) closeEdit();
   var key = /^k:/.test(ref) ? ref.slice(2) : u && u.what !== what ? keyFor(u, r) : '';
-  var e = { id: id, ref: ref, what: what ? cap(what) : what, amount: amount, msg: msg, gone: key ? [key] : [] };
+  var e = { id: id, ref: ref, what: what ? cap(what) : what, amount: amount, msg: msg, gone: key ? [key] : [], as: to.as, pic: to.pic };
   if (!ref) e.tmp = e.ref = 'new' + (++editNo);      // its own name once it's saved (editRefs)
   edits.push(e); refreshNeed(); showSaving();
   editTurn = editTurn.then(function () { return sendEdit(e); });
@@ -2585,6 +2616,7 @@ function sendEdit(e) {
     }
     if (!reading) render(); else refreshNeed();
     if (!got || edits.length) return;
+    if (e.msg === false) return;
     var now = e.what && got.use.filter(function (x) { return x.what.toLowerCase() === e.what.toLowerCase(); })[0];
     toast(e.msg || (now && !now.keys.length ? 'Saved. It has no price yet: untick it to put it on the list.' : 'Saved.'));
   });
