@@ -2647,7 +2647,7 @@ function inMethod(steps, use) {
     names.push(' ' + u.what.replace(/,.*/, '').toLowerCase() + ' ');
     var o = u.was && (u.was.keys || [])[0], k = (u.keys || [])[0];
     if (!u.was || u.was.what === u.what || (o && (o === k || use.some(function (x) { return x !== u && (x.keys || [])[0] === o; })))) return;      // some of it's still in
-    var now = low(k ? nameOf(k) : u.what.replace(/,.*/, '').replace(BIT, '')), to = now.toLowerCase().split(' ').map(singular), from = o ? [nameOf(o).toLowerCase()] : [], many = o && /s$/.test(from[0]);
+    var now = low(k ? nameOf(k) : u.what.replace(/,.*/, '').replace(BIT, '')).replace(/^frozen /i, ''), to = now.toLowerCase().split(' ').map(singular), from = o ? [nameOf(o).toLowerCase()] : [], many = o && /s$/.test(from[0]);
     steps.forEach(function (s) { s.replace(MARK, function (x, w, name, amt) { if (lineOf(use, [x, w, name, amt]) === u) from.push(w.replace(BIT, '').toLowerCase()); return x; }); });
     from.forEach(function (f) {
       var left = f.split(' ').filter(function (w) { return to.indexOf(singular(w)) < 0; }), fresh = to.filter(function (w) { return f.split(' ').map(singular).indexOf(w) < 0; });
@@ -2665,6 +2665,7 @@ function inMethod(steps, use) {
       if (/^no$/i.test(last)) return x;                 // no honey before he turns one
       if (names.some(function (n) { return (next && n.indexOf(' ' + c + ' ' + next.toLowerCase()) >= 0) || (last && n.indexOf(last.toLowerCase() + ' ' + c + ' ') >= 0); })) return x;      // the fish sauce, the spring onions
       var to = /^(chips|bowls)$/.test(next) ? singular(hit.to) : /s$/.test(c) === !!hit.many ? hit.to : hit.many ? singular(hit.to) : plural(hit.to);      // flour tortilla chips
+      if (next && / /.test(to) && singular(to.split(' ').pop()) === singular(next.toLowerCase())) to = to.replace(/ \S+$/, '');      // tahini yoghurt: Greek yoghurt
       return (an ? an.charAt(0) + (/^[aeiou]/i.test(to) ? 'n ' : ' ') : '') + (/^[A-Z]/.test(w) && (/^[a-z]/.test(low(cap(c))) || /(^|[.!?\n] ?)$/.test(s.slice(0, at))) ? cap(to) : to);
     });
   }
