@@ -2445,13 +2445,19 @@ function optCards(k, now, list, line, swaps) {
   var card = function (x) {
     var w = week[x[0]] || [], was = usual[x[0]] != null ? usual[x[0]] : x[3], each = w[0] != null ? w[0] : was;
     return { id: x[0], name: x[1], size: x[2], each: each, g: x[4], out: (o.out || []).indexOf(x[0]) >= 0, deal: w[1] ? w[1] + ' for ' + money(w[1] * w[2]).replace(/\.00$/, '') : was != null && each < was * .9 ? offBy(Math.round((1 - each / was) * 100)) : '' };
-  }, cards = list.map(card);
+  }, cards = list.filter(function (x) { return (o.gone || []).indexOf(x[0]) < 0 || x[0] === now || x[0] === chosenFor(k); }).map(card);      // not what Coles has stopped selling
   var at = cards.map(function (c) { return c.id; }).indexOf(now);
   if (at > 0) cards.unshift(cards.splice(at, 1)[0]);
-  if (at < 0 && now) cards.unshift({ id: now, name: line && (line.ref === now || line.pic === now) ? line.name : nameOf(k), size: '', each: line ? line.each : null, g: null, out: false, deal: '' });      // what stands in for it this week
+  if (at < 0 && now) {                                 // what stands in for it for now: often another food's own, fresh spinach while there's no frozen
+    var from = null; Object.keys((OP && OP.map) || {}).some(function (x) { from = OP.map[x].filter(function (p) { return p[0] === now; })[0]; return from; });
+    at = from ? card(from) : { id: now, name: line && (line.ref === now || line.pic === now) ? line.name : nameOf(k), size: '', each: null, g: null, out: false, deal: '' };
+    if (line && line.each != null) at.each = line.each;
+    cards.unshift(at);
+  }
   (swaps || []).forEach(function (s) {                 // the one of it that would be bought: what's picked, else ours, whichever Coles has
     var its = optsFor(s[0]).map(card), id = +chosenFor(s[0]) ? chosenFor(s[0]) : s[2], c = its.filter(function (x) { return x.id === id; })[0];
-    cards.push(Object.assign(c && !c.out ? c : its.filter(function (x) { return !x.out; })[0] || c || its[0], { as: s }));
+    c = Object.assign(c && !c.out ? c : its.filter(function (x) { return !x.out; })[0] || c || its[0], { as: s });
+    if (c.id !== now) cards.push(c);
   });
   cards.forEach(function (c) { if (c.g && c.g !== big) { differ = differ || !!big; big = Math.max(big, c.g); } });
   cards.forEach(function (c) {                         // by weight only where the packs differ, and all of them by the same
