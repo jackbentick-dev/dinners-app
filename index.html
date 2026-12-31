@@ -441,7 +441,15 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .rv-body { padding: 18px 16px 0; }
 .bare .rv-body { padding-top: calc(env(safe-area-inset-top) + 64px); }
 .rv-body h1 { padding: 0 4px; }
-.rv-meta { margin: 5px 0 16px; padding: 0 4px; color: var(--muted); font-size: .9375rem; }
+.rv-meta { display: flex; flex-wrap: wrap; margin: 5px 0 16px calc(4px - 1em); clip-path: inset(-12px -4px -12px 1em); color: var(--muted); font-size: .9375rem; }      /* a dot before each, and the first on a line has its own clipped off */
+.rv-meta > span { padding-left: 1em; min-width: 0; }
+.rv-meta > span::before { content: '·'; display: inline-block; width: 1em; margin-left: -1em; text-align: center; }
+.plate { margin-bottom: 12px; padding-bottom: 14px; }
+.plate dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 12px; margin: 2px 0 0; padding: 0 16px; }
+.plate dl div { display: flex; flex-direction: column-reverse; }
+.plate dt { font-size: .8125rem; color: var(--muted); }
+.plate dd { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.plate p { margin: 10px 0 0; padding: 0 16px; font-size: .875rem; line-height: 1.4; color: var(--muted); }
 .rv-meta .src { display: inline-flex; align-items: center; gap: 3px; color: var(--brand); font-weight: 600; text-decoration: none; padding: 10px 0; margin: -10px 0; }
 .rv-meta .src .ic { width: .875rem; height: .875rem; }
 .rv-body > h2 { margin: 30px 4px 12px; }
@@ -503,7 +511,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
 .edit > .link { margin: 6px 12px 0; }
 /* or one thing off the list as Coles has it: what's bought, then what could be instead, to swipe through. The button's about the one in the middle */
 .edit { max-height: 94vh; max-height: 94dvh; overflow-y: auto; overscroll-behavior: contain; }
-.opts { --in: max(19%, calc(50% - 130px)); position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 100%; grid-template-rows: repeat(4, auto); gap: 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; touch-action: pan-x pan-y; scrollbar-width: none; padding: 0 var(--in); }
+.opts { --in: max(19%, calc(50% - 130px)); position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 100%; grid-template-rows: repeat(5, auto); gap: 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; touch-action: pan-x pan-y; scrollbar-width: none; padding: 0 var(--in); }
 .opts::-webkit-scrollbar { display: none; }
 .opt { position: relative; scroll-snap-align: center; grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; min-width: 0; opacity: .4; transition: opacity .2s ease; }
 .opt.at { opacity: 1; }
@@ -1965,8 +1973,43 @@ function suits(r, n) {
   if (n && n.night === 'Thursday' && r.fresh && !(r.lasts > 2)) s += 5;
   if (n && r.lasts < 0 && !/^(Mon|Tues|Wednes)day$/.test(n.night)) s += 40;      // fish that can't be frozen
   if (n && /^(Wednes|Thurs)day$/.test(n.night) && r.fresh && r.protein === 'fish') s += 5;
-  return s - 3 * (r.health || 0);
+  return s - 3 * healthOf(r);
 }
+// What's on an adult's plate of it: what the planner makes of the recipe with our own products (nutrition.py plates), and what's been picked since in their place, the moment it's tapped (31 Dec 2026)
+function plateOf(r) {
+  var e = r.eat || ((S.recipes || []).filter(function (x) { return x.id === r.id; })[0] || {}).eat; if (!e) return null;
+  var x = { p: e.p, f: e.f, v: e.v, s: e.s, n: e.n, S: Object.assign({}, e.S), N: Object.assign({}, e.N), o: e.o }, by = r.many ? (1 + .5 / r.many[0]) / e.k : 1;      // a night for more is so many plates of its own
+  Object.keys(e.g || {}).forEach(function (k) {
+    var l = optsFor(k) || [], to = chosenFor(k), has = function (o) { return ((o || [])[5] || {}).n; }, a = has(l[0]), b = has(l.filter(function (o) { return o[0] === to; })[0]), g = e.g[k] / 100;
+    if (!a || !b || a === b) return;
+    x.p += g * (b[0] - a[0]); x.s += g * (b[1] - a[1]); x.n += g * (b[2] - a[2]); x.f += g * (b[3] - a[3]); x.S[k] = g * b[1]; x.N[k] = g * b[2];
+  });
+  'pfvsn'.split('').forEach(function (k) { x[k] = Math.max(0, x[k] * by); }); [x.S, x.N].forEach(function (y) { Object.keys(y).forEach(function (k) { y[k] *= by; }); });
+  return x;
+}
+// out of five, by the marks the planner keeps a week to (add_recipes.py health)
+function healthOf(r) {
+  var x = plateOf(r); if (!x) return r.health || 0;
+  return Math.max(1, 5 - (x.s > 9 ? 2 : x.s > 7 ? 1 : 0) - (x.n > 1200 ? 2 : x.n > 1000 ? 1 : 0) - (x.f < 4 ? 1 : 0) - (x.p < 25 ? 1 : 0));
+}
+// what stands out on it, the way the planner judges a week: a third of a day's protein or fibre, fish with the omega-3s, and half a day's saturated fat or two thirds of its sodium, with what most of that is
+function standsOut(x) {
+  var good = [x.p >= 50 ? 'protein' : '', x.f >= 10 ? 'fibre' : ''].filter(Boolean), name = function (k) { return k === 'salt' ? 'added salt' : 'the ' + low(nameOf(k)); };
+  var much = function (what, by, all) {
+    var top = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }), one = by[top[0]] >= all / 2, two = !one && by[top[0]] + by[top[1]] >= all * .55;
+    return 'High in ' + what + (one || two ? ', mostly ' + name(top[0]) + (two ? ' and ' + name(top[1]).replace(/^the /, '') : '') : '');
+  };
+  return [good.length ? 'High in ' + good.join(' and ') : '', x.o ? 'Oily fish' : '', x.s <= 5 ? 'Low in saturated fat' : x.s >= 12 ? much('saturated fat', x.S, x.s) : '', x.n >= 1600 ? much('sodium', x.N, x.n) : '']
+    .filter(Boolean).map(function (t) { return t + '.'; }).join(' ');
+}
+function plateCard(r) {
+  var x = plateOf(r), n = x && Math.round(x.v * 2) / 2, said = x && standsOut(x); if (!x) return null;
+  return h('div', { class: 'card plate', id: 'rvPlate' }, h('div', { class: 'card-h' }, h('h3', null, 'An adult’s plate')),
+    h('dl', null, [['Protein', grams(Math.round(x.p))], ['Fibre', grams(Math.round(x.f))], ['Veg serves', (n >= 1 || !n ? Math.floor(n) : '') + (n % 1 ? '½' : '')], ['Sat fat', grams(Math.round(x.s))], ['Sodium', String(Math.round(x.n / 10) * 10).replace(/(\d)(?=\d{3}$)/, '$1,') + 'mg']]
+      .map(function (y) { return h('div', null, h('dt', null, y[0]), h('dd', null, y[1])); })), said ? h('p', null, said) : null);
+}
+// how much it cooks: dinner, and what's boxed for lunch
+function makes(r) { var b = (r.eat || ((S.recipes || []).filter(function (x) { return x.id === r.id; })[0] || {}).eat || {}).b; return b == null ? '' : 'Dinner ' + (b ? '+ ' + b + (b > 1 ? ' lunches' : ' lunch') : 'only'); }
 function hadIt(r) { return r.ago == null || r.ago > 8 ? '' : r.ago === 1 ? 'had last week' : 'had ' + r.ago + ' weeks ago'; }
 // a dinner that leaves part of a pack of meat or fish, with the week as it is (19 Dec 2026: no overbuying, nothing to
 // freeze): it's last in every list and never a pick or good value. Another dinner that uses the rest of the pack clears it.
@@ -2150,7 +2193,7 @@ function oneEach(use, r) {
   return rows.map(function (p) {
     if (p.length < 2) return p[0].u;
     var alike = p.every(function (x) { return x.head.toLowerCase() === p[0].head.toLowerCase(); }), whole = p.filter(function (x) { return !x.bit; })[0] || p[0];
-    return { what: alike ? p[0].head : whole.head.replace(BIT, ''), amount: addUp(p.map(function (x) { return [x.u.amount, alike ? '' : x.bit]; })), keys: p[0].u.keys, where: p[0].u.where, ref: p[0].u.ref,
+    return { what: alike ? p[0].head : whole.head.replace(BIT, ''), amount: addUp(p.map(function (x) { return [x.u.by || x.u.amount, alike ? '' : x.bit]; })), keys: p[0].u.keys, where: p[0].u.where, ref: p[0].u.ref,
       saving: p.some(function (x) { return x.u.saving; }), as: p[0].u.as, pic: p[0].u.pic, parts: p.map(function (x) { return x.u; }) };
   });
 }
@@ -2286,7 +2329,7 @@ function fillNeed(nb, r, c) {
   if (!use.length) return;
   var cur = !onShopWeek(r) && isCur(r), each = oneEach(use, r);
   if (((rvNow && rvNow.cook) || (!onShopWeek(r) && !cur && (!r.value || !r.value.buys))) && c.use.length) {      // cooking, or no costing: just the list
-    add(nb, h('div', { class: 'card rv-list' }, h('div', { class: 'card-h' }, h('h3', null, 'You’ll need')), h('ul', { class: 'list rv-need' }, each.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.amount)); }))));
+    add(nb, h('div', { class: 'card rv-list' }, h('div', { class: 'card-h' }, h('h3', null, 'You’ll need')), h('ul', { class: 'list rv-need' }, each.map(function (u) { return h('li', null, h('span', null, u.what), h('span', null, u.by || u.amount)); }))));
     return;
   }
   var items = needItems(r, each, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
@@ -2343,7 +2386,17 @@ function fillNeed(nb, r, c) {
     } }, c.edited === 1 ? 'Undo 1 change' : 'Undo ' + c.edited + ' changes') : null));
   kept = {};
 }
-function amountOf(u) { return u.amount ? cap(u.amount.replace(/^1 cloves$/, '1 clove')) : ''; }
+function amountOf(u) { return u.by || (u.amount ? cap(u.amount.replace(/^1 cloves$/, '1 clove')) : ''); }
+function grams(n) { return n < 1000 ? n + 'g' : Math.round(n / 100) / 10 + 'kg'; }
+// what a dinner counts by the piece goes by weight while what's bought for it comes in other pieces than ours: two fillets of salmon are 400g of a pack of four small ones, in the list and in the
+// method (choices.py by_weight; 31 Dec 2026)
+function weighed(c, r) {
+  if (r && c && c.use) c.use.forEach(function (u) {
+    var n = /^\d+$/.test(u.amount || '') ? +u.amount : 0, k = n ? keyFor(u, r) : '', id = k && itemPic({ u: u, key: k }, r), o = id && (optsFor(k) || []).filter(function (x) { return x[0] === id; })[0], g = o && (o[5] || {}).g;
+    u.by = g ? grams(n * g) : '';
+  });
+  return c;
+}
 function refreshNeed() {
   var nb = document.getElementById('rvNeed');
   if (!nb || !rvNow) return;
@@ -2353,6 +2406,8 @@ function refreshNeed() {
   if (ol && c.method && c.method.steps.length) ol.replaceWith(methodList(c, doneSteps[rvNow.id] = doneSteps[rvNow.id] || {}));
   var cp = document.getElementById('rvCost');
   if (cp && r.value) cp.replaceWith(costPanel(r));
+  var pl = document.getElementById('rvPlate'), on = pl && plateCard(r);
+  if (on) pl.replaceWith(on);
 }
 
 // ---- one thing off the list as Coles has it: tap its row, in a recipe or on the Shopping tab, for what's bought, then swipe through what could be instead. One that's
@@ -2531,9 +2586,10 @@ function buysNow(k, pic, inShop) {
   return t && t.turns ? t.pic : !(S.week.built && inShop) ? pic : b ? b[0] : +chosenFor(k) ? chosenFor(k) : pic;
 }
 var HOW = [['never', 'Never'], ['out', 'If it’s out'], ['deal', 'Or on special']];
-// o: {key, or of and ref: the thing (buyKey); what, says: its name and the line under it; now(): what's bought for it; line(): its line on the list; swaps(), swap(card, now): another food in that dinner; change(): its own words}
+// o: {key, or of and ref: the thing (buyKey); what, says: its name and the line under it; now(): what's bought for it; line(): its line on the list; over(): {product: the grams the week would leave of it}, for meat and fish;
+// swaps(), swap(card, now): another food in that dinner; change(): its own words}
 function openPick(o) {
-  var f = document.getElementById('edit'), k = buyKey(o), list = optsFor(k), at = -1, now = o.now(), usual = '', L = listAs(k, chosenFor(k), saidFor(k)), how, back;
+  var f = document.getElementById('edit'), k = buyKey(o), list = optsFor(k), at = -1, now = o.now(), usual = '', L = listAs(k, chosenFor(k), saidFor(k)), how, back, over = o.over && o.over() || {};
   var cards = optCards(k, now, list || [], o.line ? o.line() : null, o.swaps ? o.swaps() : [], L.fav), more = cards.length > 1 || !list, others = L.os.some(function (x) { return L.m(x[0]) !== 1; });      // more than our own packs of it
   optWait = list ? null : o;
   if (!list) wantOptions(true);
@@ -2543,7 +2599,7 @@ function openPick(o) {
   var els = cards.map(function (c, i) {
     return h('div', { class: 'opt' }, h('button', { class: 'opt-b', type: 'button', onclick: function () { middle(i); } },
       optPhoto(c.id), h('b', null, c.name), h('span', { class: 'opt-s' }, joinDots([sizeWords(c.size), c.per])),
-      c.out ? h('span', { class: 'opt-p out' }, 'None at Coles') : h('span', { class: 'opt-p' }, c.each == null ? null : money(c.each), c.deal ? h('i', null, c.deal + (c.low && /year/.test(lowest(c.low)) ? ', a year’s low' : '')) : null)),
+      c.out ? h('span', { class: 'opt-p out' }, 'None at Coles') : h('span', { class: 'opt-p' }, c.each == null ? null : money(c.each), c.deal ? h('i', null, c.deal + (c.low && /year/.test(lowest(c.low)) ? ', a year’s low' : '')) : null), c.as || c.out || !over[c.id] ? null : h('span', { class: 'opt-s' }, 'Leaves ' + grams(over[c.id]))),
     others && !c.as && L.of[c.id] ? h('button', { class: 'tk', type: 'button', role: 'checkbox', 'aria-label': 'OK as a swap: ' + c.name, onclick: function () { if (i === at) tap(c.id); else middle(i); } }) : null);
   });
   var rail = h('div', { class: 'opts', role: 'group', 'aria-label': 'At Coles', onscroll: mark }, els,
@@ -2615,7 +2671,7 @@ function openPick(o) {
 // from a recipe's row: can: its list can be changed. And from the Shopping tab's: a dinner's line, one of the usual things, something asked for, or something that's at home
 function openFor(it, r, can) {
   var fresh = function () { return (S.recipes || []).filter(function (x) { return x.id === r.id; })[0] || r; };
-  openPick({ key: it.key, what: it.u.what, says: amountOf(it.u), now: function () { return buysNow(it.key, itemPic(it, fresh()), onShopWeek(r)); }, line: function () { return shopLine(it.key, r); },
+  openPick({ key: it.key, what: it.u.what, says: amountOf(it.u), now: function () { return buysNow(it.key, itemPic(it, fresh()), onShopWeek(r)); }, line: function () { return shopLine(it.key, r); }, over: function () { return ((fresh().value || {}).over || {})[it.key]; },
     swaps: can && !shopped(r) ? function () { return swapsHere(it); } : null, swap: function (c, now) { swapIn(it, c.as, c.id, now); }, change: can ? function () { editItem(it.u); } : null });
 }
 function openLine(l, name, says) {
@@ -2623,7 +2679,7 @@ function openLine(l, name, says) {
     var sh = S.shopping || {}, id = l.of || l.ref;
     return [sh.dinners, sh.regulars, sh.regularsOff, sh.other, sh.asked].reduce(function (a, b) { return a.concat(b || []); }, []).filter(function (x) { return l.key ? x.key === l.key : (x.of || x.ref) === id; })[0] || l;
   };
-  openPick({ key: l.key, of: l.of, ref: l.ref, what: name, says: says, now: function () { var x = line(); return buysNow(buyKey(l), x.pic || x.id || x.ref, true); }, line: line });
+  openPick({ key: l.key, of: l.of, ref: l.ref, what: name, says: says, now: function () { var x = line(); return buysNow(buyKey(l), x.pic || x.id || x.ref, true); }, line: line, over: function () { return line().over; } });
 }
 // changed for every dinner from now on: what's picked ('0': the planner's own again), what may go in its place, or both. It's in its row at once, and what it costs comes with the answer.
 // now: what it was bought as; words: what to say, with an Undo; back: for Undo, the taps to take back, what to do instead, and what it was
@@ -2658,10 +2714,10 @@ function goneFrom(id) {                              // what those changes take 
   return edits.filter(function (e) { return e.id === id; }).reduce(function (a, e) { return a.concat(e.gone); }, []);
 }
 function cardNow(id, c) {                            // a recipe's card with those changes on it
-  var many = ((S.recipes || []).filter(function (x) { return x.id === id; })[0] || {}).many;
-  if (many && c && c.use && !c.loading) return forMany(c, many[1]);
+  var r = (S.recipes || []).filter(function (x) { return x.id === id; })[0], many = (r || {}).many;
+  if (many && c && c.use && !c.loading) return weighed(forMany(c, many[1]), r);
   var mine = edits.filter(function (e) { return e.id === id; });
-  if (!mine.length || !c || !c.use) return c;
+  if (!mine.length || !c || !c.use) return weighed(c, r);
   c = JSON.parse(JSON.stringify(c));
   mine.forEach(function (e) {
     var ref = refOf(e), u = c.use.filter(function (x) { return x.ref === ref; })[0];
@@ -2673,7 +2729,7 @@ function cardNow(id, c) {                            // a recipe's card with tho
     else if (u) { if (!u.was && !u.added) u.was = { what: u.what, amount: u.amount, keys: u.keys }; if (u.what !== e.what) as(u); u.what = e.what; u.amount = e.amount; u.saving = true; }
     else c.use.push({ what: e.what, amount: e.amount, where: '', keys: [], ref: e.tmp || ref, saving: true });
   });
-  return c;
+  return weighed(c, r);
 }
 function editItem(u) {
   var f = document.getElementById('edit'), us = u ? u.parts || [u] : [null];                  // a thing the recipe uses in two places: each has its own line
@@ -2805,7 +2861,8 @@ function stepText(t, use, gone) {
     out.push(h(hit || !use.length ? 'b' : 's', null, words));
     // "half the oil": the amount is all of it, so it says so; a lone 1 says nothing ("the carrot 1")
     var part = /\b(half|quarter|thirds?|most|some|little|one|two|rest|last|handful|splash|tin|(?:table|tea)?spoon(?:ful)?s?|squeeze)\b( of)?( an?| the)?( juice of)?( the)?( chopped)? $/i.test(t.slice(0, m.index));
-    if (hit && /[\d½¼¾⅓⅔]/.test(hit.amount) && hit.amount !== '1') { var all = hit.amount.replace(/ \(.*\)$/, '').replace(/^1 cloves$/, '1 clove'); out.push(' ', h('i', null, part ? '(' + all + ' in all)' : all)); }
+    var of = hit ? hit.by || hit.amount : '';
+    if (hit && /[\d½¼¾⅓⅔]/.test(of) && of !== '1') { var all = of.replace(/ \(.*\)$/, '').replace(/^1 cloves$/, '1 clove'); out.push(' ', h('i', null, part ? '(' + all + ' in all)' : all)); }
   }
   times(t.slice(at));
   return out;
@@ -2849,10 +2906,10 @@ function openRecipe(r, title, o) {
   var wrap = h('div', { class: 'rv-wrap' }), b = h('div', { class: 'rv-body' }), h1 = h('h1', { id: 'rvTitle' }, title), hero = null;
   function bare() { hero = null; wrap.classList.add('bare'); edge(); }        // no photo: the bar and the title take its place
   if (r.photo) { hero = photo(r.photo, { cls: 'rv-hero', alt: '', eager: true, sizes: '(min-width: 720px) 720px, 100vw', fail: function (img) { img.remove(); bare(); } }); add(wrap, hero); }
-  var from = [mins(r.minutes) + soaks(r, true), r.many ? 'For ' + r.many[0] : ''];
+  var from = [mins(r.minutes) + soaks(r, true), r.many ? 'For ' + r.many[0] : makes(r)];
   if (r.value && !o.cook) from.push(costPanel(r));
   if (r.source) from.push(r.link ? h('a', { class: 'src', href: r.link, target: '_blank', rel: 'noopener', 'aria-label': 'The original at ' + r.source }, r.source, icon('out')) : r.source);
-  add(b, [h1, h('p', { class: 'rv-meta' }, from.filter(Boolean).map(function (x, i) { return i ? [DOT, x] : x; }))]);
+  add(b, [h1, h('p', { class: 'rv-meta' }, from.filter(Boolean).map(function (x) { return h('span', null, x); })), o.cook ? null : plateCard(r)]);
   rvNow = { id: r.id, r: r, c: c, cook: !!o.cook };
   var nb = h('div', { id: 'rvNeed' });
   add(b, nb);
@@ -2986,7 +3043,7 @@ function renderSheet() {
       && (query || sortBy !== 'slow' || r.weekend || r.minutes >= 50);
   });
   var key = { quick: function (r) { return r.minutes == null ? 999 : r.minutes; }, cheap: function (r) { return costOf(r) == null ? 999 : costOf(r); },
-    healthy: function (r) { return -(r.health || 0) * 10 - (r.ease || 0); }, slow: function (r) { return suits(r, n); },
+    healthy: function (r) { return -healthOf(r) * 10 - (r.ease || 0); }, slow: function (r) { return suits(r, n); },
     fit: function (r) { return suits(r, n); } }[sortBy];
   list.sort(function (a, b) { return (query ? finds(b, query) - finds(a, query) : 0) || overbuys(a) - overbuys(b) || key(a) - key(b) || a.title.localeCompare(b.title); });
   if (!query && /^(fit|slow)$/.test(sortBy)) {           // not four pastas in a row, nor what's on the week already
