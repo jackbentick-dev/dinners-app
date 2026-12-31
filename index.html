@@ -705,33 +705,37 @@ function google_(fn, args) {
 
 // The home-screen app talks to the same Apps Script as a JSON API. A text/plain POST needs no CORS preflight.
 // A phone's connection can die one way: the planner does what it's asked and its answer never comes back (22 Dec 2026: a tap
-// was saved in two seconds, and the app said Saving for good). So nothing waits for ever. A try is given up after a while and
-// made again, at once when the app comes back to the front or into signal. A save has a number of its own, so the planner does it
+// was saved in two seconds, and the app said Saving for good). So nothing waits for ever. When a try's been a while another goes, at
+// once when the app comes back to the front or into signal, and whichever is answered first is the one: a slow answer isn't thrown
+// away (31 Dec 2026: any that took more than ten seconds was, and had to be asked for again from the start). A save has a number of its own, so the planner does it
 // once however often it's asked (Code.gs save_), and it's kept on the phone until it's answered, in case the app is closed.
-var GIVE = [10, 12, 20], REST = [1, 3, 10, 20];           // seconds: how long each try is given, and the rest after it; then the last of each
+var GIVE = [10, 12, 20], REST = [1, 3, 10, 20];           // seconds: how long each try has before the next is thought of, and the rest before that goes; then the last of each
 var going = [];                                        // what's waiting for an answer
 function reach(send, most, missed) {
   return new Promise(function (res, rej) {
-    var me = { save: most > 3, born: Date.now(), front: inFront(), how: '', tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) { me.how += 'f'; go(); } } }, ctl = null, timer = null;
-    function drop() { clearTimeout(timer); var c = ctl; ctl = null; if (c) c.abort(); }
-    function end(f, v) { clearTimeout(timer); ctl = null; going = going.filter(function (x) { return x !== me; }); showSaving(); f(v); }
+    var me = { save: most > 3, born: Date.now(), front: inFront(), how: '', tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) { me.how += 'f'; go(); } } }, out = [], timer = null;      // out: the tries still in the air
+    function keep(n) { while (out.length > n) out.shift().abort(); }
+    function end(f, v) { clearTimeout(timer); keep(0); going = going.filter(function (x) { return x !== me; }); showSaving(); f(v); }
     function miss(why, how) {
-      drop(); me.how += how || (why ? 'b' : 't');
+      clearTimeout(timer); me.how += how || (why ? 'b' : 't');
       if (most && me.tries >= most) return end(rej, new Error(why || (navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.')));
       timer = setTimeout(go, 1000 * REST[Math.min(me.tries, REST.length) - 1]);
       if (missed) missed(me.tries);
       showSaving();
     }
     function go() {
-      drop();
-      var mine = ctl = new AbortController();
-      me.at = Date.now(); me.tries++;
-      timer = setTimeout(function () { if (mine === ctl) miss(); }, 1000 * GIVE[Math.min(me.tries, GIVE.length) - 1]);
+      clearTimeout(timer); keep(1);
+      var mine = new AbortController(), failed = function (why, how) {      // one that fails while the next is already on its way is only let go
+        var i = out.indexOf(mine), last = i === out.length - 1; if (i < 0) return;
+        out.splice(i, 1); if (last) miss(why, how);
+      };
+      out.push(mine); me.at = Date.now(); me.tries++;
+      timer = setTimeout(miss, 1000 * GIVE[Math.min(me.tries, GIVE.length) - 1]);
       send(mine.signal, me.tries, me).then(function (r) { return r.json(); }).then(function (j) {
-        if (mine !== ctl) return;
-        if (j.error && /lock timeout|timed out|server error|service (error|unavailable|spreadsheets)|simultaneous|wait a bit/i.test(j.error)) return miss('The planner’s busy. Try again in a minute.');      // Google's trouble, not a no
+        if (out.indexOf(mine) < 0) return;
+        if (j.error && /lock timeout|timed out|server error|service (error|unavailable|spreadsheets)|simultaneous|wait a bit/i.test(j.error)) return failed('The planner’s busy. Try again in a minute.');      // Google's trouble, not a no
         end(res, j);
-      }).catch(function () { if (mine === ctl) miss('', 'x'); });
+      }).catch(function () { failed('', 'x'); });
     }
     going.push(me); go();
   });
@@ -742,7 +746,7 @@ function post(x) {
   var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^(get|fillHere)/.test(x.fn), me = null;
   function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
   return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
-    me = m;
+    me = m; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn);
     return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
   }, read ? 3 : 12).then(function (j) { slow('was answered on'); return answer(j, x); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
 }
@@ -851,16 +855,19 @@ function actOver(f, p, msg, undo) {
   return act(p, msg, undo);
 }
 var flying = 0;
-// a tap shows at once, so saving is only worth a word when it's slow
+// a tap shows at once and is on the phone till it's answered, so saving is only worth a word when it's been a while: longer than Google often takes, but not for a button that's waiting on it
+// (31 Dec 2026: "Still trying to save…" came up on a pick that had already saved)
 function showSaving() {
   clearTimeout(showSaving.t);
   var el = document.getElementById('saving'), late = going.filter(function (g) { return g.save; });
   if (!flying && !edits.length && !late.length) { el.className = 'saving'; return; }
-  var from = late.length ? late[0].born : Date.now(), again = late.some(function (g) { return g.tries > 1; });
+  var from = late.length ? late[0].born : Date.now(), off = navigator.onLine === false, wait = off || !late.length || !late.every(function (g) { return g.shows; }) ? 5000 : 15000, at = from + wait, long = from + 40000, now = Date.now();
+  if (now < at) el.className = 'saving';
   showSaving.t = setTimeout(function () {
-    el.textContent = navigator.onLine === false ? 'Saves when you’re back in signal' : again ? 'Still trying to save…' : 'Saving…';
+    el.textContent = off ? 'Saves when you’re back in signal' : Date.now() >= long ? 'Still trying to save…' : 'Saving…';
     el.className = 'saving on';
-  }, again ? 0 : Math.max(0, from + 5000 - Date.now()));
+    if (Date.now() < long) showSaving.t = setTimeout(showSaving, long - Date.now());
+  }, Math.max(0, at - now));
 }
 // a swapped night shows its new dinner at once; if it doesn't save, the old one comes back
 function swapNight(date, value, msg, noUndo) {
@@ -1388,7 +1395,9 @@ function lineCost(l) {                                 // taken off or not added
 function sumCost(ls, off) { return ls.reduce(function (t, l) { var c = lineCost(l); return c == null ? t : t + (l.paid != null || !off(l) ? c : c * S.shopping.discount); }, 0); }      // off: a shelf price, before the staff discount
 function shopParts() {
   var sh = S.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
-  var p = { lines: sh.dinners || [], other: sh.other || [], regs: sh.regulars.concat(off.filter(function (r) { return buyQty(r) > 0; })),     // a regular added this week joins the order
+  var regs = asBought(sh.regulars.concat(off));
+  off = regs.filter(function (r) { return r.off; });
+  var p = { lines: asBought(sh.dinners || []), other: sh.other || [], regs: regs.filter(function (r) { return !r.off || buyQty(r) > 0; }),     // a regular added this week joins the order
             wait: off.filter(function (r) { return r.waits && buyQty(r) === 0; }), spare: off.filter(function (r) { return !r.waits && buyQty(r) === 0; }),      // due, and dearer than they buy it (regulars.py waits)
             asks: (sh.asked || []).filter(function (l) { return !l.next && !l.needs && !l.saving; }),
             left: sh.spare || [], out: (sh.spare || []).filter(function (l) { return l.status === 'trolley'; }) };                        // got for a dinner since swapped; and what can still come out
@@ -1668,7 +1677,7 @@ function renderShopping(app) {
         onclick: function () { if (!o.got) tall[o.name] = this.parentNode.offsetHeight; o.go(); } }, o.mark) : o.mark);
   }
   function opens(l, name, says, pic) { return +pic || (optsFor(buyKey(l)) || []).length ? function () { openLine(l, name, says); } : null; }
-  function changed(l) { var t = turning[buyKey(l)]; return t && t.turns && !w.built ? t : null; }      // another one, picked a moment ago: what it costs isn't in yet
+  function changed(l) { var t = turning[buyKey(l)]; return t && t.turns && !w.built && !l.sure ? t : null; }      // another one, picked a moment ago, that only the planner can price
   function priceOf(l) { var c = lineCost(l); return c == null ? 'No price' : money(c); }
   function wasPrice(l) { return l.each == null ? 'No price' : money(l.each * (planOf(l) || l.qty || 1)); }
   function nightsFor(titles) {
@@ -1716,7 +1725,7 @@ function renderShopping(app) {
     var fix = fixed(l), got = fix ? buyQty(l) === 0 : gotNow(l), much = packs(l, got ? planOf(l) || l.qty : buyQty(l)), title = nameOf(l.key), t = changed(l), nights = nightsFor(l.for);
     var over = !fix && !got && (more(l) || (E[l.ref] || {}).qty);      // more than the dinners need: how many is theirs to say, down to what the dinners use (24 Dec 2026)
     return row({ pic: t ? t.pic : l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key), open: opens(l, title, joinDots(more(l) || [t ? '' : much, nights]), l.pic || l.ref),
-      sub: got ? (fix ? outOf : GOT) : joinDots(more(l) || [t ? '' : noneOf(l.key) ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nights]), deal: t ? '' : dealNote(l.deal), price: fix ? note(l, got) : t ? null : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
+      sub: got ? (fix ? outOf : GOT) : joinDots(more(l) || [t ? '' : noneOf(l.key) && !l.sure ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nights]), deal: t ? '' : dealNote(l.deal), price: fix ? note(l, got) : t ? null : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
       go: fix ? null : function () {
         if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
         popped = null;
@@ -1748,7 +1757,7 @@ function renderShopping(app) {
   // ---- the usual: what's due this week by where it lives, then the rest, any of which can be added
   function usualRow(l, name, sub) {
     var q = buyQty(l), got = q === 0, fix = fixed(l), e = E[l.ref], t = changed(l), open = opens(l, name, sub, l.pic || l.ref);
-    if (noneOf(l.ref) && !l.pic && !t) sub = 'None at Coles';
+    if (noneOf(l.ref) && !l.pic && !t && !l.sure) sub = 'None at Coles';
     if (e && e.qty != null && !got && !l.off && e.qty !== planOf(l)) sub = joinDots([sub, 'was ' + planOf(l)]);
     return row({ pic: t ? t.pic : l.pic || l.ref, name: name, got: got, role: 'checkbox', say: name + ', got it', mark: fix ? null : tick(got, popped === l.ref), open: open,
       sub: got ? (fix ? outOf : GOT) : sub, deal: t ? '' : dealNote(l.deal), price: fix ? [q > 1 && !got ? q + ' for ' : '', note(l, got)] : t ? null : got ? wasPrice(l) : priceOf(l), qty: fix ? null : qtyPick(l, name, q || planOf(l) || 1),
@@ -2083,8 +2092,8 @@ function keyFor(u, r) {                         // what a card line is: the firs
   return ks.filter(function (k) { return mine.indexOf(k) >= 0; })[0] || ks[0] || '';
 }
 function shopLine(k, r) { return k && onShopWeek(r) ? (S.shopping.dinners || []).filter(function (l) { return l.key === k; })[0] : null; }
-// one picked a moment ago, till its answer's in. Not for a dinner whose shop's in the trolley: that pick is for the next one
-function turned(k, r) { return turning[k] && turning[k].turns && !(S.week.built && onShopWeek(r)) ? turning[k] : null; }
+// one picked a moment ago, till its answer's in. Not for what's in the trolley for this dinner: that pick is for the next one
+function turned(k, r) { return turning[k] && turning[k].turns && !(S.week.built && shopLine(k, r)) ? turning[k] : null; }
 // the product the trolley would most likely get for a line, for its photo (19 Dec 2026): what this week's shop has for it,
 // else the pack this dinner would buy, else the bottle or jar the recipe's words name, else the usual product
 function itemPic(it, r) {
@@ -2282,11 +2291,11 @@ function fillNeed(nb, r, c) {
   }
   var items = needItems(r, each, goneFrom(r.id)), live = onShopWeek(r), open = c.use.some(function (u) { return u.ref; });   // its list can be changed
   var buy = items.filter(function (i) { return i.buy; }), home = items.filter(function (i) { return !i.buy; });
-  if (items.some(function (i) { return turned(i.key, r); })) unsaved = true;
   // each item's share of this week's cost, on its first line: they add up to the total (16 Dec 2026)
-  var v = r.value, priced = {}, shown = 0, by = byPortion && v && v.used ? v.used : null;
+  var v = r.value, priced = {}, shown = 0, by = byPortion && v && v.used ? v.used : null, turns = items.filter(function (i) { return turned(i.key, r); });
+  if (turns.some(function (i) { return by || !v || !v.cost || costAs(r, i.key) == null; })) unsaved = true;
   var priceOf = function (it) {
-    if (!v || !v.cost || !it.key || it.u.saving || turned(it.key, r) || priced[it.key] || !(by || v.cost).hasOwnProperty(it.key)) return null;
+    if (!v || !v.cost || !it.key || it.u.saving || (turned(it.key, r) && (by || costAs(r, it.key) == null)) || priced[it.key] || !(by || v.cost).hasOwnProperty(it.key)) return null;
     priced[it.key] = 1;
     var c = by ? by[it.key] : itemCost(r, it.key, it.id);
     shown += c;
@@ -2302,7 +2311,7 @@ function fillNeed(nb, r, c) {
     var pr = priceOf(it), what = it.u.what, can = open && it.u.ref, id = itemPic(it, r), list = optsFor(it.key), at = !list || list.length;      // nothing at Coles to show for it (water, or something typed): only its words to change
     var cost = by ? (pr ? cents(pr) : null) : pr != null && (it.buy || pr) ? (pr ? cents(pr) : covered(it.key) ? 'With ' + covered(it.key) : 'On the list') : null;      // on it for something else: asked for, or one of the usual things
     if (by) { /* its share of the pack is on the first line of it */ } else if (cost) twice[it.key] = pr === 0 ? cost : 'Same pack'; else if (it.buy && it.key && twice[it.key]) cost = twice[it.key];      // ginger for the fish, and ginger: one piece
-    var amount = joinDots([amountOf(it.u), chosenFor(it.key) === id ? optName(it.key, id) : '', it.buy && noneOf(it.key) ? 'None at Coles' : '']);
+    var amount = joinDots([amountOf(it.u), chosenFor(it.key) === id ? optName(it.key, id) : '', it.buy && (turned(it.key, r) ? !pickOf(it.key) : noneOf(it.key)) ? 'None at Coles' : '']);
     return h('li', { class: 'ln' + (it.move || it.pending ? '' : ' flat') },
       at || can ? h('button', { class: 'hit', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': (at ? '' : 'Change ') + joinDots([what, amount]) + (at ? ': what we buy' : ''), onclick: function () { if (at) openFor(it, r, can); else editItem(it.u); } }) : null,
       productPhoto(id), h('div', { class: 'ln-t' }, h('b', null, what.replace(/\/(?=\S)/g, '/\u200b')), amount ? h('span', null, amount) : null),
@@ -2323,7 +2332,7 @@ function fillNeed(nb, r, c) {
     if (v.used && !unsaved) add(buyList, h('button', { id: 'rvBy', class: 'foot soft by', type: 'button', onclick: function () {
       byPortion = !byPortion; refreshNeed();
       var b = document.getElementById('rvBy'); if (b) b.focus({ preventScroll: true });
-    } }, h('span', null, by ? 'What the shop charges' : 'By portion'), h('span', null, by ? extra(weekCost(r)) : cents(v.portion))));
+    } }, h('span', null, by ? 'What the shop charges' : 'By portion'), h('span', null, by ? extra(weekCost(r)) : turns.length ? '…' : cents(v.portion))));
   }
   add(nb, [buyList, homeList]);
   if (open) add(nb, h('div', { class: 'rv-change' },
@@ -2368,6 +2377,51 @@ function optsFor(k) { return !k || !S.optionsV ? [] : OP && (OP.map[k] || OP.v =
 function buyKey(l) { var id = l.of || l.ref || ''; return l.key || (OP && OP.of && OP.of[id]) || id; }      // what its list goes by: a dinner's food by name, one of the usual things by its number
 function optName(k, id) { return ((optsFor(k) || []).filter(function (o) { return o[0] === id; })[0] || [])[1] || ''; }
 function chosenFor(k) { return turning[k] ? turning[k].to : (S.chose || {})[k] || '0'; }
+// What a thing picked a moment ago comes to, before the planner's answered: the phone has the price of each there is to pick from, and the planner has said how many of each it takes where it isn't one (Code.gs takes_).
+// (31 Dec 2026: "this is taking too long", of a price that was blank till the answer came)
+function pickOf(k) {                                   // that one, from its list; none if Coles is out of it
+  var t = turning[k], o = t && (optsFor(k) || []).filter(function (x) { return x[0] === t.pic; })[0];
+  return o && ((S.opts || {}).out || []).indexOf(o[0]) < 0 ? o : null;
+}
+function eachOf(o, n) {                                // what each of that many costs: a multibuy's price is only for whole lots of it (Code.gs each_)
+  var x = S.opts || {}, w = (x.week || {})[o[0]] || [], one = w[0] != null ? w[0] : (x.usual || {})[o[0]] != null ? x.usual[o[0]] : o[3], lots = w[1] ? Math.floor(n / w[1]) * w[1] : 0;
+  return lots ? (lots * w[2] + (n - lots) * one) / n : one;
+}
+function costAs(r, k) {                                // its share of this dinner's shop, at the till; null: only the planner can say
+  var v = r.value, t = turning[k], was = v.cost && v.cost[k] != null ? v.cost[k] : 0, o = pickOf(k), off = (S.opts || {}).off, n;
+  if (!v.n || !off || !t) return null;
+  if (v.buys.indexOf(k) < 0 || ((v.prod || {})[k] === t.pic && t.to === ((S.chose || {})[k] || '0'))) return was;      // it's at home, or it's as it was: the answer to the tap before isn't in yet
+  if (!t.why && t.pic !== t.to) return !v.own.hasOwnProperty(k) ? was : (optsFor(k) || []).some(function (x, i) { return (!i || (x[5] || {}).m === 1) && ((S.opts || {}).out || []).indexOf(x[0]) < 0; }) ? v.own[k] : null;      // the planner's own again, if Coles has any
+  if (!o) return null;
+  n = (v.n[k] || {})[o[0]]; n = n == null ? [1, 0] : n.length ? n : [n, 0];
+  return Math.max(0, Math.round((n[0] * eachOf(o, n[0]) - (n[1] ? n[1] * eachOf(o, n[1]) : 0)) * off * 100) / 100);
+}
+// and the list with it as what it'll be: its row, how many, and the total. One only the planner can say keeps its old line, with no price on it (changed, on the Shopping tab)
+function asBought(ls) {
+  var x = S.opts || {}, seen = {};
+  return !x.off || S.week.built || !Object.keys(turning).length ? ls : ls.map(function (l) {
+    var k = buyKey(l), t = turning[k], list = optsFor(k) || [], own = t && !t.why && t.pic !== t.to, o = t && pickOf(k), it = l.ours || [], mine = function (id) { return list.some(function (y, i) { return y[0] === id && (!i || (y[5] || {}).m === 1); }); }, many = function (n, r) { return Math.max(1, Math.floor(n / (r || 1) + 0.5)); }, n, each, usual, low;
+    if (!t || (!t.turns && !(l.waits && t.to !== '0')) || l.own != null) return l;
+    if (seen[k]) return null;
+    if ((!l.waits && (l.pic || l.ref) === t.pic && t.to === ((S.chose || {})[k] || '0')) || (own && l.ours == null && (l.key || !l.pic || mine(l.pic)))) return Object.assign({ sure: 1 }, l);      // as it was
+    if (own && l.ours == null) return l;
+    if (own) o = list.filter(function (y) { return y[0] === (l.key ? (l.ours || [])[0] : (list[0] || [])[0]); })[0];
+    if (!o || (x.out || []).indexOf(o[0]) >= 0) return l;
+    if (l.key) n = own ? l.ours[1] : (l.takes || {})[o[0]] || 1;
+    else n = own ? it[0] : many(it[0] || (l.off && l.n) || l.qty, (o[5] || {}).r == null ? 1 : o[5].r);      // one of the usual things (Code.gs many_)
+    seen[k] = l.key ? 1 : 0;
+    usual = (x.usual || {})[o[0]] != null ? x.usual[o[0]] : o[3]; l = Object.assign({}, l, { sure: 1, instead: undefined, swapped: undefined });
+    if (l.key) Object.assign(l, { ref: o[0], pic: '', name: o[1].toLowerCase(), size: o[2].toLowerCase(), qty: n, plan: n });
+    else {
+      l.pic = o === list[0] ? '' : o[0]; l.name = own || o === list[0] ? it[1] || l.name : l.name.replace(/ \([^)]*\)$/, '');      // "Greek yoghurt (Procal)" is only ours
+      if (l.waits && !own) { l.off = l.waits = undefined; l.why = l.why.replace(/; about \S+ on special$/, ''); }          // nobody waits for a special on what they've picked, and ours waits again
+      else if (own && it[2]) { l.off = l.waits = true; l.qty = 1; l.why += '; about ' + it[2] + ' on special'; }
+      if (l.off) l.n = n > 1 ? n : undefined; else { l.qty = n; if (l.plan != null) l.plan = n; } }
+    each = eachOf(o, l.key ? n : buyQty(l) || l.qty || 1); l.each = Math.round(each * 100) / 100; low = (x.low || {})[o[0]];
+    l.deal = usual != null && each < usual * .9 + (l.key ? 0 : .001) ? { pct: Math.round((1 - each / usual) * 100), low: !!low && !!l.key, since: low && l.key ? low : undefined } : null;
+    return l;
+  }).filter(Boolean);
+}
 function saidFor(k) { return (turning[k] ? turning[k].said : (S.subs || {})[k]) || null; }      // what may go in its place as somebody's set it: [never, out or deal, [the products]]; null: as the planner has it
 // what can go in its place in this one dinner, as [the other food, how much of it, the pack of it to show]: breast for thighs. Nothing nobody here eats
 function swapsFor(k) { return ((OP && OP.swaps && OP.swaps[k]) || []).filter(function (s) { return ((S.opts || {}).no || []).indexOf(s[0]) < 0 && (optsFor(s[0]) || []).length; }); }
@@ -2468,7 +2522,7 @@ function listAs(k, to, said) {
 function goesIn(k, to, said, was) {
   var L = listAs(k, to, said), hit = L.best(L.at.when), will = function (id) { return id === L.fav || (L.at.when !== 'never' && L.at.fine[id]); };
   if (hit || !L.os.length) return hit || [was, ''];
-  var ours = L.os.map(function (x) { return x[0]; }).filter(function (id) { return L.m(id) && L.there(id) && !(said && !will(id) && (L.m(id) === 2 || !will(L.ours))); });
+  var ours = [1, 2].reduce(function (l, n) { return l.length ? l : L.os.map(function (x) { return x[0]; }).filter(function (id) { return L.m(id) === n && L.there(id) && !(said && !will(id) && (n === 2 || !will(L.ours))); }); }, []);
   return [to !== '0' && (L.there(L.fav) || !ours.length) ? L.fav : ours.indexOf(was) >= 0 ? was : ours[0] || L.ours, ''];
 }
 // what's bought for it: what its row shows, but with that shop in the trolley it's the next one this is about
@@ -2844,16 +2898,17 @@ function openRecipe(r, title, o) {
 // (a pack of it) until the server's answer is back. This week's dinners don't move: their shop is paid for.
 var byPortion = false;          // the recipe's prices: what it adds to the shop, or, once the line under the total is tapped, its share of each pack (24 Dec 2026)
 function itemCost(r, k, id) {
-  var v = r.value, c = v.cost && v.cost[k] != null ? v.cost[k] : 0;
+  var v = r.value, c = v.cost && v.cost[k] != null ? v.cost[k] : 0, f = id != null ? id : k, t = turned(k, r), as = t ? costAs(r, k) : null, o = t && pickOf(k);
+  if (as != null) c = as;
   if (!onShopWeek(r) && isCur(r)) return c;
-  if (flips.hasOwnProperty(id != null ? id : k)) return flips[id != null ? id : k] ? 0 : (v.each && v.each[k] != null ? v.each[k] : c);
+  if (flips.hasOwnProperty(f)) return flips[f] ? 0 : as != null && o ? Math.round(eachOf(o, 1) * S.opts.off * 100) / 100 : v.each && v.each[k] != null ? v.each[k] : c;
   return c;
 }
 function weekCost(r) {                               // the total, moved by the taps not yet back: the items add up to it
-  var v = r.value, t = v.week;
-  if (onShopWeek(r) || !isCur(r)) Object.keys(flips).forEach(function (k) {
-    if (v.keys.indexOf(k) >= 0 && v.cost && v.cost.hasOwnProperty(k)) t += itemCost(r, k, k) - v.cost[k];
-  });
+  var v = r.value, t = v.week, moved = {};
+  if (onShopWeek(r) || !isCur(r)) Object.keys(flips).forEach(function (k) { moved[k] = 1; });
+  Object.keys(turning).forEach(function (k) { if (turned(k, r)) moved[k] = 1; });
+  Object.keys(moved).forEach(function (k) { if (v.keys.indexOf(k) >= 0 && v.cost && v.cost.hasOwnProperty(k)) t += itemCost(r, k, k) - v.cost[k]; });
   return Math.max(0, Math.round(t * 100) / 100);
 }
 function cents(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2); }
