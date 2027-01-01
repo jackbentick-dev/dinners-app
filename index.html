@@ -625,7 +625,12 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 // somebody really waited. how: the way each try ended (t no answer, x no connection, b busy, f asked again on coming back to the front)
 function waited(m, what) {
   var s = Math.round((inFront() - m.front) / 1000);
-  if (m.how.replace(/f/g, '').length > 1 && s > 14) woe(what + ' try ' + m.tries + ' (' + m.how + '), ' + s + ' seconds of it in front, ' + Math.round((Date.now() - m.born) / 1000) + ' in all');
+  if (m.how.replace(/f/g, '').length > 1 && s > 14) woe(what + ' try ' + m.tries + ' (' + m.how + '), ' + s + ' seconds of it in front, ' + Math.round((Date.now() - m.born) / 1000) + ' in all' + (m.took ? ', ' + (m.took / 1000).toFixed(1) + ' of the last try the planner’s' : ''));
+}
+function timed(m, what) {             // the day's first save, however quick: how long a phone really waits, for whoever looks after the app
+  var d = stampOf(new Date()).slice(0, 10);
+  try { if (localStorage.getItem('dinners-timed') === d) return; localStorage.setItem('dinners-timed', d); } catch (e) { return; }
+  woe('first save of the day: ' + what + ', ' + ((Date.now() - m.born) / 1000).toFixed(1) + ' seconds' + (m.took ? ', ' + (m.took / 1000).toFixed(1) + ' of them the planner’s' : ''));
 }
 window.addEventListener('error', function (e) { woe('error: ' + e.message + ' (line ' + e.lineno + ', on ' + tab + ')'); });
 window.addEventListener('unhandledrejection', function (e) { woe('error: ' + (e.reason && e.reason.message || e.reason) + ' (on ' + tab + ')'); });
@@ -709,13 +714,20 @@ function google_(fn, args) {
 // once however often it's asked (Code.gs save_), and it's kept on the phone until it's answered, in case the app is closed.
 var GIVE = [10, 12, 15], SOON = [1, 2, 4], REST = [1, 3, 10, 20];           // seconds: how long each try has before the next is thought of, and the rest before that goes; then the last of each
 var going = [];                                        // what's waiting for an answer
+// An answer that's still on its way in isn't given up on: each piece of it gives it a little longer, up to a minute.
+function pieces(r, more) {
+  if (!r.body || !r.body.getReader || typeof TextDecoder === 'undefined') return r.json();
+  var from = r.body.getReader(), to = new TextDecoder(), t = '';
+  function next() { return from.read().then(function (x) { if (x.done) return JSON.parse(t + to.decode()); t += to.decode(x.value, { stream: true }); more(); return next(); }); }
+  return next();
+}
 function reach(send, most, missed) {
   return new Promise(function (res, rej) {
     var me = { save: most > 3, born: Date.now(), front: inFront(), how: '', tries: 0, at: 0, nudge: function (now) { if (now || Date.now() - me.at > 4000) { me.how += 'f'; go(); } } }, out = [], timer = null;      // out: the tries still in the air
     function keep(n) { while (out.length > n) out.shift().abort(); }
     function end(f, v) { clearTimeout(timer); keep(0); going = going.filter(function (x) { return x !== me; }); showSaving(); f(v); }
     function miss(why, how) {
-      clearTimeout(timer); me.how += how || (why ? 'b' : 't');
+      clearTimeout(timer); me.how += how || (why ? 'b' : (out[out.length - 1] || {}).came ? 'h' : 't');      // h: it began to come, and didn't finish
       if (most && me.tries >= most) return end(rej, new Error(why || (navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.')));
       var rest = how || why ? REST : SOON; timer = setTimeout(go, 1000 * rest[Math.min(me.tries, rest.length) - 1]);      // no answer: again soon. No signal, or the planner's busy: less and less often
       if (missed) missed(me.tries);
@@ -729,7 +741,10 @@ function reach(send, most, missed) {
       };
       out.push(mine); me.at = Date.now(); me.tries++;
       timer = setTimeout(miss, 1000 * GIVE[Math.min(me.tries, GIVE.length) - 1]);
-      send(mine.signal, me.tries, me).then(function (r) { return r.json(); }).then(function (j) {
+      send(mine.signal, me.tries, me).then(function (r) {
+        mine.came = true;
+        return pieces(r, function () { if (out[out.length - 1] !== mine || Date.now() - me.at > 60000) return; clearTimeout(timer); timer = setTimeout(miss, 1000 * GIVE[0]); });
+      }).then(function (j) {
         if (out.indexOf(mine) < 0) return;
         if (j.error && /lock timeout|timed out|server error|service (error|unavailable|spreadsheets)|simultaneous|wait a bit/i.test(j.error)) return failed('The planner’s busy. Try again in a minute.');      // Google's trouble, not a no
         end(res, j);
@@ -741,20 +756,60 @@ function reach(send, most, missed) {
 }
 function hurry(now) { going.slice().forEach(function (g) { g.nudge(now); }); }           // back in front: what's waiting is asked again, not sat out
 function planner(q) { return 'https://script.google.com/macros/s/' + API.s + '/exec' + (q || ''); }
+// ---- only what's new is sent ----------------------------------------------------------------------------------------
+// The week is 370 KB and a tick changes a sliver of it, so each ask carries a mark for every part of it that's here, and the planner leaves those parts out
+// (Code.gs slim_). On a poor line the whole of it never got here, try after try, though the ticks themselves had got there (1 Jan 2027).
+var HAD = null;                       // the week as it last came, in parts: {part: {t: its words, m: its mark}}, or when it's long {l: the words of each thing in it, m: their marks, n: their names, in a map}
+function mark(t) {                    // the same words, the same mark (Code.gs mark_ makes the same ones)
+  var a = 0xdeadbeef, b = 0x41c6ce57, i, c;
+  for (i = 0; i < t.length; i++) { c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36).slice(-8);
+}
+function parted(s) {
+  var o = {};
+  Object.keys(s).forEach(function (k) {
+    var v = s[k], t = JSON.stringify(v), n = v && typeof v === 'object' ? Object.keys(v) : [], map = !Array.isArray(v);
+    if (t === undefined) return;
+    if (t.length < 3000 || n.length < 2 || t.length < 200 * n.length) { o[k] = { t: t, m: mark(t) }; return; }
+    var l = n.map(function (i) { return JSON.stringify(v[i]); });
+    o[k] = { l: l, n: map ? n : null, m: l.map(function (w, i) { return mark(map ? JSON.stringify(n[i]) + ':' + w : w); }) };
+  });
+  return o;
+}
+function marks(had) { var o = {}; Object.keys(had || {}).forEach(function (k) { o[k] = had[k].m; }); return o; }
+function asHad(p, x) {                // that part as it was; with x, what's new in it put in: a list of things and of which of ours go there, or for a map {set: the new ones, gone: which of ours aren't any more}
+  if (p.t) return JSON.parse(p.t);
+  if (!p.n) return x ? x.map(function (i) { return typeof i === 'number' ? JSON.parse(p.l[i]) : i; }) : JSON.parse('[' + p.l.join(',') + ']');
+  var o = {};
+  p.n.forEach(function (n, i) { if (!x || x.gone.indexOf(i) < 0) o[n] = JSON.parse(p.l[i]); });
+  Object.keys(x ? x.set : {}).forEach(function (n) { o[n] = x.set[n]; });
+  return o;
+}
+function restored(j, had) {              // had: what was here when it was asked, which is what the answer leaves out; another may have come since
+  var s = j.state;
+  (j.same || []).forEach(function (k) { s[k] = asHad(had[k]); });
+  Object.keys(j.some || {}).forEach(function (k) { s[k] = asHad(had[k], j.some[k]); });
+  return s;
+}
 function post(x) {
-  var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^(get|fillHere)/.test(x.fn), me = null;
+  var read = /^(get|fillHere)/.test(x.fn), had = read ? null : HAD, body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id, have: had ? marks(had) : undefined }), me = null;
   function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
   return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
     me = m; x.quit = m.quit; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn);
     return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
-  }, read ? 3 : 24).then(function (j) { slow('was answered on'); return answer(j, x); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
+  }, read ? 3 : 24).then(function (j) { if (me) { me.took = j.took; if (!read && !j.error) timed(me, x.fn); } slow('was answered on'); return answer(j, x, had); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
 }
-function answer(j, x) {
+function answer(j, x, had) {
   if (x) outbox(x, false);
   if (j.error) { var no = new Error(j.error); no.refused = true; throw no; }
-  if (!x || !/^get/.test(x.fn))                         // only the week is kept for opening offline, never a recipe or the photos
-    try { localStorage.setItem('dinners-state', JSON.stringify(j.state)); } catch (e) { /* storage full or private mode */ }
-  return j.state;
+  var s = restored(j, had);
+  if (!x || !/^get/.test(x.fn)) {                       // only the week is kept for opening offline, never a recipe or the photos
+    if (s && s.asOf) HAD = parted(s);
+    try { localStorage.setItem('dinners-state', JSON.stringify(s)); } catch (e) { /* storage full or private mode */ }
+  }
+  return s;
 }
 // saves not answered yet, on the phone: closed too soon, they're asked again when it's next opened
 function outbox(x, on) {
@@ -3353,10 +3408,10 @@ function onDay(s, now) {
 function load() {
   if (load.on) return;
   load.on = true;
-  var me = null; load.at = Date.now();
-  (API ? reach(function (signal, n, m) { me = m; return fetch(planner('?fn=getState&k=' + encodeURIComponent(API.k)), { cache: 'no-store', signal: signal }); }, 0, function (n) {
+  var me = null, had = HAD, body = API && JSON.stringify({ k: API.k, fn: 'getState', args: [], have: had ? marks(had) : undefined }); load.at = Date.now();
+  (API ? reach(function (signal, n, m) { me = m; return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, signal: signal }); }, 0, function (n) {
     if (n > 1 || navigator.onLine === false) trouble(navigator.onLine === false ? 'No signal.' : 'No answer from the planner yet.');       // one lost answer isn't worth a word
-  }).then(function (j) { return answer(j); }) : call('getState')).then(function (s) {
+  }).then(function (j) { if (me) me.took = j.took; return answer(j, null, had); }) : call('getState')).then(function (s) {
     load.on = false;
     if (me) waited(me, 'the week loaded on');
     tellWoes();
@@ -3403,8 +3458,8 @@ function trouble(what) {
     h('button', { class: 'btn primary', type: 'button', onclick: function () { this.disabled = true; this.textContent = 'Trying…'; hurry(true); load(); } }, 'Try again'))]);
 }
 if (API) try {                                       // open instantly on the last state, then refresh
-  var saved = JSON.parse(localStorage.getItem('dinners-state') || 'null');
-  if (saved && saved.who) { base = S = onDay(saved, stampOf(new Date())); render(); }
+  var kept = localStorage.getItem('dinners-state'), saved = JSON.parse(kept || 'null');
+  if (saved && saved.who) { base = S = onDay(saved, stampOf(new Date())); render(); HAD = parted(JSON.parse(kept)); }
 } catch (e) { /* no saved state */ }
 // saves made just before the app was last closed, and never answered
 if (API) outbox().forEach(function (x) { if (Date.now() - x.at < 216e5) act(inLane(x), null); else outbox(x, false); });
