@@ -11,8 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dinners">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#f3f4f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f4f1">
 <script>
 // The home-screen app: the link (?s=<script id>&k=<private token>) is kept on this phone, so the icon opens straight in.
 (function () {
@@ -24,22 +23,22 @@
   if (s && k) window.DINNERS_API = { s: s, k: k };
   window.DINNERS_PUSH = 'BJoTS0vp9FjR8KuCHxm_t8rT7IZKGhBBPRxyLgCdwG9oNxf6cXYt5HYqMbSAfW8A0XFdhu_1JWyXwHLwJ-dCrVE';                     // who may send this phone "trolley ready": the public half of the key (push.mjs)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-  // What an iPhone shows while the app opens from its icon: the app's own ground, light or dark, not a white flash. iOS takes a picture
+  // What an iPhone shows while the app opens from its icon: the app's own ground, not a white flash. iOS takes a picture
   // exactly the phone's size when the icon is added, so it's drawn here, while the page is still in Safari.
-  if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) [['light', '#f3f4f1'], ['dark', '#000000']].forEach(function (x) {
+  if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) (function () {
     var c = document.createElement('canvas'), l = document.createElement('link'), g;
     c.width = screen.width * devicePixelRatio; c.height = screen.height * devicePixelRatio;
-    g = c.getContext('2d'); g.fillStyle = x[1]; g.fillRect(0, 0, c.width, c.height);
-    l.rel = 'apple-touch-startup-image'; l.media = '(orientation: portrait) and (prefers-color-scheme: ' + x[0] + ')'; l.href = c.toDataURL();
+    g = c.getContext('2d'); g.fillStyle = '#f3f4f1'; g.fillRect(0, 0, c.width, c.height);
+    l.rel = 'apple-touch-startup-image'; l.media = '(orientation: portrait)'; l.href = c.toDataURL();
     document.head.appendChild(l);
-  });
+  })();
 })();
 </script>
 
 <meta name="referrer" content="no-referrer">
 <style>
 /* One hue (the brand green), one typeface (the phone's own, at the text size set on the phone), hairlines rather than
-   boxes. Light and dark follow the phone. Every colour is a token below.
+   boxes. Light, whatever the phone is set to. Every colour is a token below.
    Text: 2 the shop's total, 1.625 a screen's title, 1.1875 a heading, 1 what you read first, .9375 sentences and prices,
    .875 what's under a name, .75 a tag, 11px the tabs; 1.0625 only in the method, read from across a bench. Names are 500,
    headings and what's pressed 600.
@@ -47,7 +46,7 @@
    Filled green is the one thing to press, a tick that's on, or a half-price flag. What's chosen from a few is tinted and outlined,
    never filled. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ground: #f3f4f1;
   --surface: #ffffff;
   --raised: #ffffff;
@@ -80,40 +79,7 @@
   --ease: cubic-bezier(.32, .72, 0, 1);
   --tabs: 50px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #000000;
-    --surface: #191b18;
-    --raised: #1f211e;
-    --thumb: #565b51;
-    --over: #2b2e29;
-    --fill: #2a2d28;
-    --fill-on: #383c35;
-    --press: rgba(255, 255, 255, .06);
-    --hover: rgba(255, 255, 255, .03);
-    --line: rgba(255, 255, 255, .15);
-    --edge: rgba(255, 255, 255, .07);
-    --control: #6f7368;
-    --text: #f3f5f0;
-    --muted: #a6aa9f;
-    --brand: #66d0a8;
-    --cta: #1c8060;
-    --cta-on: #17694f;
-    --soft: #12241c;
-    --soft-line: rgba(102, 208, 168, .22);
-    --chosen: #22372d;
-    --warn: #f0b964;
-    --warn-soft: #2d2212;
-    --scrim: rgba(0, 0, 0, .6);
-    --bar: rgba(20, 22, 19, .93);
-    --toast: #ecefe8;
-    --on-toast: #171915;
-    --undo: #146c52;
-    --float: 0 10px 30px rgba(0, 0, 0, .5);
-  }
-}
 @media (prefers-contrast: more) { :root { --line: rgba(23, 28, 20, .4); --edge: rgba(23, 28, 20, .4); --muted: #3f423a; } }
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) { :root { --line: rgba(255, 255, 255, .45); --edge: rgba(255, 255, 255, .45); --muted: #cfd2c8; } }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { font-size: 16px; background: var(--ground); -webkit-text-size-adjust: 100%;
@@ -295,6 +261,8 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .ln-p { text-align: right; font-size: .9375rem; line-height: 1.3; }
 .ln.off .ln-t b { color: var(--muted); }
 .ln.off .prod-img { opacity: .45; }
+.ln.out .ln-t b, .ln.out .ln-p { color: var(--muted); }
+.qty.amt { margin-top: 0; font-size: .9375rem; color: var(--text); }
 .ln.hush .ln-p, .ln.hush .deal { visibility: hidden; }                 /* still there, so a tick never moves the lines below it */
 .ln .link, .ln button.tk { pointer-events: auto; }
 .qty { pointer-events: auto; display: flex; align-items: center; justify-content: flex-end; gap: 1px; margin: 2px -4px 0 0; font-size: .875rem; color: var(--muted); position: relative; }
@@ -308,6 +276,7 @@ h2 { font-size: 1.1875rem; font-weight: 600; line-height: 1.25; letter-spacing: 
 .prod-img.blank { display: grid; place-items: center; background: var(--fill); color: var(--muted); }
 .prod-img.blank .ic { width: 20px; height: 20px; }
 details.fold { position: relative; }
+.card > details.fold:first-child::before { display: none; }
 .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 12px 0 16px; cursor: pointer; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary:active { background: var(--press); }
@@ -613,6 +582,7 @@ main .chip { background: var(--surface); border-color: var(--edge); }
   <button type="button" id="tabDinners" data-tab="dinners"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>Dinners</button>
   <button type="button" id="tabRecipes" data-tab="recipes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Recipes</button>
   <button type="button" id="tabShopping" data-tab="shopping"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2M19 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>Shopping</button>
+  <button type="button" id="tabPantry" data-tab="pantry"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10M8.5 2v3.2c0 .6-.3 1.1-.7 1.5l-.7.6A3.2 3.2 0 0 0 6 9.7V19a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V9.7c0-.9-.4-1.8-1.1-2.4l-.7-.6c-.4-.4-.7-.9-.7-1.5V2M6 12h12M6 17.5h12"/></svg>Pantry</button>
 </nav>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
@@ -664,7 +634,7 @@ var S = null, base = null;           // the week: as last read (base), and with 
 var sheetFor = null, sheetNights = false, sortBy = 'fit', query = '';
 // a swap offered in a notification (dealalert.py): #swap=<date>.<recipe id>, asked about once the week has loaded
 var offer = (function (m) { return m ? { date: m[1], id: m[2] } : null; })(/^#swap=(\d{4}-\d\d-\d\d)\.([a-z0-9_]+)\W*$/.exec(location.hash));
-var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : 'dinners';   // which tab is showing
+var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recipes' ? 'recipes' : location.hash === '#pantry' ? 'pantry' : 'dinners';   // which tab is showing
 
 // ---- server calls (google.script.run, or the preview's stand-in) ----
 // saves of one thing go one at a time, in the order they were made, so a late one never undoes a newer one
@@ -987,11 +957,11 @@ function draw(app) {
   app.textContent = '';
   app.removeAttribute('aria-busy');
   app.setAttribute('data-tab', tab);
-  ['dinners', 'recipes', 'shopping'].forEach(function (t) {
+  ['dinners', 'recipes', 'shopping', 'pantry'].forEach(function (t) {
     var b = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
     if (tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  (tab === 'shopping' ? renderShopping : tab === 'recipes' ? renderRecipes : renderDinners)(app);
+  (tab === 'shopping' ? renderShopping : tab === 'pantry' ? renderPantry : tab === 'recipes' ? renderRecipes : renderDinners)(app);
   kept = {};
 }
 function offlineNote(what) {
@@ -1082,7 +1052,7 @@ function renderDinners(app) {
   // the screen's title, then what a notification opened, then the shop as it's unpacked. Tonight's dinner comes before all of the week, which is then a heading under it
   if (now) add(app, [offered, head(cooking ? 'Tonight' : ahd ? 'For tomorrow' : 'For ' + S.thaw.night), note, tonightPanel(cooking), unpack, latePlan(), sec('wkH', title, about)]);
   else add(app, [head(title, about), note, offered, unpack, latePlan()]);
-  if (S.week.start) add(app, [approvePanel(), shortPanel(), weekPanel(), restPanel(cooking)]);
+  if (S.week.start) add(app, [getPanel(), approvePanel(), shortPanel(), weekPanel(), restPanel(cooking)]);
   else add(app, h('section', { class: 'card pad' }, h('div', { class: 'stat' }, icon('calendar'), h('b', null, 'Not planned yet'), h('p', null, 'Dinners are picked on Friday morning.')),
     h('button', { class: 'btn', type: 'button', onclick: function () { setTab('recipes', true); } }, 'Look through the recipes')));
 }
@@ -1387,9 +1357,9 @@ function approvePanel() {                             // one approval for the ho
 
 // What the week's shop comes to and how many things are in it: the same sums as the Shopping tab (22 Dec 2026: the button
 // that fills a $400 trolley sat under "5 dinners, about $136")
-function lineOff(l) { return !!l.key && flips[l.key] === true; }          // Don't need, tapped a moment ago
+function lineOff(l) { return !!l.key && flips[l.key] === true && !S.week.built; }          // Don't need, tapped a moment ago. Once it's filled, what's in there is in there
 function planOf(l) { var e = (S.shopping.edits || {})[l.ref]; return l.off ? 0 : l.plan != null && e && e.qty != null ? l.plan : l.qty; }
-function buyQty(l) { var e = (S.shopping.edits || {})[l.ref]; return lineOff(l) ? 0 : e && e.qty != null ? e.qty : planOf(l); }
+function buyQty(l) { var e = (S.shopping.edits || {})[l.ref]; return l.next ? l.qty : lineOff(l) ? 0 : e && e.qty != null ? e.qty : planOf(l); }
 // "500g", "2 × 500g", "2 bunches", "3 of them"; and nothing for one loose thing, which Coles calls "1 each"
 function packs(l, q) {
   var size = /^(approx|1 each$)/i.test(l.size || '') ? '' : (l.size || '').replace(/(\d) ?l\b/, '$1L');
@@ -1403,9 +1373,9 @@ function lineCost(l) {                                 // taken off or not added
 function sumCost(ls, off) { return ls.reduce(function (t, l) { var c = lineCost(l); return c == null ? t : t + (l.paid != null || !off(l) ? c : c * S.shopping.discount); }, 0); }      // off: a shelf price, before the staff discount
 function shopParts() {
   var sh = S.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
-  var regs = asBought(sh.regulars.concat(off));
+  var regs = asBought(sh.regulars.concat(off, (sh.dinners || []).filter(function (l) { return lineOff(l) && l.usually; }).map(function (l) { return Object.assign({ ref: l.ref, each: l.each, shelf: true, status: l.status }, l.usually); })));      // the dinners have theirs: it's the usual one again
   off = regs.filter(function (r) { return r.off; });
-  var p = { lines: asBought(sh.dinners || []), other: sh.other || [], regs: regs.filter(function (r) { return !r.off || buyQty(r) > 0; }),     // a regular added this week joins the order
+  var p = { lines: asBought((sh.dinners || []).filter(function (l) { return !(S.larder && weekCame() && /^(later|planned)$/.test(l.status)); })), other: sh.other || [], regs: regs.filter(function (r) { return !r.off || buyQty(r) > 0; }),     // a regular added this week joins the order
             wait: off.filter(function (r) { return r.waits && buyQty(r) === 0; }), spare: off.filter(function (r) { return !r.waits && buyQty(r) === 0; }),      // due, and dearer than they buy it (regulars.py waits)
             asks: (sh.asked || []).filter(function (l) { return !l.next && !l.needs && !l.saving; }),
             left: sh.spare || [], out: (sh.spare || []).filter(function (l) { return l.status === 'trolley'; }) };                        // got for a dinner since swapped; and what can still come out
@@ -1549,6 +1519,15 @@ function shortPanel() {
     h('ul', { class: 'list asks line' }, P.out.map(function (l) { return h('li', null, h('div', { class: 't' }, h('b', null, nameOf(l.key)), l.qty > 1 ? h('div', null, h('span', null, l.qty + ' of them')) : null), l.each != null ? h('span', { class: 'num' }, money(l.each * l.qty)) : null); }))));
   return out.length ? out : null;
 }
+// what a night still to come needs and isn't there: it never came, or it's gone since. As the Pantry has it, and a tick here is the Pantry's (1 Jan 2027)
+var gotRows = {};                                      // ticked on this visit: they stay, to be ticked back
+function getPanel() {
+  var l = (S.larder || []).filter(function (o) { return o.for && (lacks(o.k) || gotRows[o.k]); }).sort(function (a, b) { return potName(a).localeCompare(potName(b)); });
+  return l.length ? h('section', { class: 'card', 'aria-label': 'Still to get' }, h('div', { class: 'card-h' }, h('h3', null, 'Still to get')), h('ul', { class: 'list lines' }, l.map(function (o) {
+    var got = !lacks(o.k), name = potName(o), days = o.for.map(function (n) { return n.slice(0, 3); }).join(', '), pic = o.id || (S.pics || {})[o.k] || ((S.shopping && S.shopping.known || []).filter(function (x) { return x[0] === o.k; })[0] || [])[1];
+    return lineRow({ pic: pic, name: name, sub: days, got: got, role: 'checkbox', say: name + ', got it', open: opens({ key: o.k, ref: o.id || '', id: pic }, name, days, pic), mark: tick(got, popped === potId(o)), go: function () { gotRows[o.k] = 1; setPot(o, got ? { no: 1 } : {}); } });
+  }))) : null;
+}
 // Friday to Sunday, next week's plan is up: what's still to cook from this one (22 Dec 2026: Sunday's roast couldn't be seen until Sunday)
 function restPanel(cooking) {
   var ns = (S.lastWeek || []).filter(function (n) { return n.recipe && (n.date > S.today || (n.date === S.today && !cooking)); });
@@ -1561,7 +1540,8 @@ function weekPanel() {
 
 
 // where something added now ends up: one shop a week, so once it's built that's next week's (or the Coles app now)
-function askFor(k, words) { return S.pantry.filter(function (p) { return (k && p.key === k) || p.what.toLowerCase() === words.toLowerCase(); })[0]; }      // somebody's asked for it, by any name
+function usualOf(k) { return k && (S.larder || []).filter(function (o) { return o.k === k && o.id; })[0]; }      // a food that's one of the usual things: its row on the Pantry tab
+function askFor(k, words) { var u = usualOf(k), e = u && ((S.shopping || {}).edits || {})[u.id]; return e && e.qty === 0 ? undefined : S.pantry.filter(function (p) { return (k && p.key === k) || (u && (p.refs || []).indexOf(u.id) >= 0) || p.what.toLowerCase() === words.toLowerCase(); })[0]; }      // somebody's asked for it, by any name
 function askOp(what, words) { return ['addRequest', ['pantry', what], ['addRequest', ['pantry', 'fine for ' + (words || what)]]]; }
 function fineOp(what) { return ['addRequest', ['pantry', 'fine for ' + what], ['addRequest', ['pantry', what]]]; }
 function goesOn() { return !S.week.built ? ' added to the list.' : ' added to next week’s list. Need it ' + (toShut() > 0 ? 'on Monday? Add it in the Coles app by ' + byThen() + '.' : 'sooner? Use the Coles app.'); }      // "the list" until it's filled, then the trolley, then the order (22 Dec 2026: it went by all three at once)
@@ -1603,10 +1583,42 @@ function clock(t) {                                   // '2026-12-13 20:20' -> '
 // lines ticked on this visit stay where they are, ticked, so the list never jumps under a thumb (22 Dec 2026)
 var ticked = {}, tall = {}, popped = null, GOT = 'At home, not buying';
 function tick(on, pop) { return h('span', { class: 'tick' + (on ? ' on' : '') + (pop ? ' pop' : ''), 'aria-hidden': 'true' }, icon('check')); }
+// Picture and name: what's bought for it (31 Dec 2026: the whole row was the tick). all: the whole row does it, as what's offered to add does
+function lineRow(o) {
+  return h('li', { class: 'ln' + (o.got ? ' off' : o.out ? ' out' : '') + (o.got && o.mark ? ' hush' : '') + (o.mark ? '' : ' flat'), style: o.got && o.mark && tall[o.name] ? 'min-height:' + tall[o.name] + 'px' : null },
+    o.all ? h('button', { class: 'hit', type: 'button', 'aria-label': o.say, onclick: o.all })
+      : o.open ? h('button', { class: 'hit', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': joinDots([o.name, o.sub]) + ': what we buy', onclick: o.open }) : null,
+    productPhoto(o.pic), h('div', { class: 'ln-t' }, h('b', null, o.name), o.sub ? h('span', { class: o.sub === GOT ? 'got' : null }, o.sub) : null, o.deal ? h('span', { class: 'deal' }, o.deal) : null),
+    h('div', { class: 'ln-p' }, o.price, o.qty),
+    o.go ? h('button', { class: 'tk', type: 'button', role: o.role || null, 'aria-checked': o.role ? String(!!(o.out == null ? o.got : !o.out)) : null, 'aria-label': o.say,
+      onclick: function () { if (!o.got) tall[o.name] = this.parentNode.offsetHeight; o.go(); } }, o.mark) : o.mark);
+}
+function opens(l, name, says, pic) { return +pic || (optsFor(buyKey(l)) || []).length ? function () { openLine(l, name, says); } : null; }
+// a box to type a thing in, and what it could be as it's typed: rows(what's typed, what to call once one's been tapped); go: Add
+function addBox(name, hint, say, rows, go) {
+  var input = h('input', { class: 'field', name: name, placeholder: hint, 'aria-label': say, autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', maxlength: '200' });
+  var could = h('ul', { class: 'hints list lines', 'aria-label': 'Suggestions', hidden: true, onmousedown: function (e) { e.preventDefault(); } });      // the keyboard stays up for the next one
+  function done() { input.value = ''; offer(); }     // free for the next one
+  function offer(e) {
+    var x = rows(input.value, done), vv = e && e.type === 'input' && window.visualViewport;
+    could.textContent = '';
+    add(could, x);
+    could.hidden = !x.length;
+    if (!x.length || !vv) return;                    // the keyboard would hide them: up they come, but never the box itself off the top
+    var low = could.getBoundingClientRect().bottom + 8 - vv.offsetTop - vv.height, top = input.getBoundingClientRect().top - vv.offsetTop - 12;
+    if (low > 0 && top > 0) window.scrollBy(0, Math.min(low, top));
+  }
+  input.addEventListener('input', offer); input.addEventListener('focus', offer);
+  return h('form', { class: 'inbox add', onsubmit: function (e) {
+    e.preventDefault();
+    var v = input.value.trim(); if (!v) return;
+    done(); go(v);
+  }, onfocusout: function () { var f = this; setTimeout(function () { if (!f.contains(document.activeElement)) could.hidden = true; }, 200); } }, icon('plus'), input, h('button', { class: 'link', type: 'submit' }, 'Add'), could);
+}
 // the usual, by where it lives in the house
 var KINDS = [['Baby and kids', /^(baby|kids)$/], ['Food and drink', /^(breakfast|fruit|drinks|pantry|treats|staple)$/], ['Household', /^household$/], ['Personal care', /^personal$/], ['Other', /./]];
 function renderShopping(app) {
-  var sh = S.shopping, w = S.week;
+  var sh = S.shopping, w = S.week, row = lineRow;
   add(app, head('Shopping', !sh || !w.start ? 'Next week isn’t planned yet. Dinners are picked on Friday morning.' : weekTitle()));
   if (offline) add(app, offlineNote('list'));
   add(app, latePlan());
@@ -1631,7 +1643,7 @@ function renderShopping(app) {
     apps.map(function (o) { return h('p', { class: 'fine' }, joinDots([o.label, o.detail, o.total != null ? money(o.total) : ''])); })));
   if (sh.paid == null) roll(big, P.total);
 
-  add(app, shortPanel());
+  add(app, [getPanel(), shortPanel()]);
 
   // a plan scrapped after its fill: its products are still in the Coles trolley, and nothing here ever takes things out
   var left = sh.old || [];
@@ -1645,46 +1657,20 @@ function renderShopping(app) {
     })))));
 
   // ---- a box to add more, first (it was under fifty rows)
-  var input = h('input', { class: 'field', name: 'item', placeholder: w.built ? 'Add something for next week' : 'Add something, like bananas', 'aria-label': 'Something to add to the list', autocomplete: 'off', autocapitalize: 'sentences', enterkeyhint: 'done', maxlength: '200' });
-  function send(v, o) {
-    input.value = ''; offer();                       // free for the next one; back in the box if it didn't go
+  function send(v, o) {                              // back in the box if it didn't go
     askNow(v, o).then(function (ok) { var f = document.querySelector('#app form.add [name=item]'); if (!ok && f && !f.value) f.value = v; });
   }
   function words(o) { return (o.n ? o.n + ' ' : '') + o.name; }       // what's sent is what was offered, number and all: "1 Potatoes" for "potato", which is a few otherwise
-  var could = h('ul', { class: 'hints list lines', 'aria-label': 'Suggestions', hidden: true, onmousedown: function (e) { e.preventDefault(); } });      // the keyboard stays up for the next one
-  function offer(e) {
-    var x = hints(input.value), vv = e && e.type === 'input' && window.visualViewport;
-    could.textContent = '';
-    add(could, x.map(function (o) {
+  add(app, addBox('item', w.built ? 'Add something for next week' : 'Add something, like bananas', 'Something to add to the list', function (v, done) {
+    return hints(v).map(function (o) {
       var c = o.on ? onList(S, o).reduce(function (t, l) { return t + (lineCost(l) || 0); }, 0) : o.each * o.qty;      // on the list: what it comes to there
       return row({ pic: o.pic, name: o.name, say: 'Add ' + words(o), sub: o.on ? 'On the list' : null, price: c ? money(c) : null, qty: o.on ? null : qtyIs(o.qty),
-        mark: o.on ? null : h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), all: o.on ? null : function () { send(words(o), o); } });
-    }));
-    could.hidden = !x.length;
-    if (!x.length || !vv) return;                    // the keyboard would hide them: up they come, but never the box itself off the top
-    var low = could.getBoundingClientRect().bottom + 8 - vv.offsetTop - vv.height, top = input.getBoundingClientRect().top - vv.offsetTop - 12;
-    if (low > 0 && top > 0) window.scrollBy(0, Math.min(low, top));
-  }
-  input.addEventListener('input', offer); input.addEventListener('focus', offer);
-  add(app, h('form', { class: 'inbox add', onsubmit: function (e) {
-    e.preventDefault();
-    var v = input.value.trim(), x = hints(v); if (!v) return;
-    send(x.half ? words(x[0]) : v, x.half || (x[0] && !x[0].at) ? x[0] : null);
-  }, onfocusout: function () { var f = this; setTimeout(function () { if (!f.contains(document.activeElement)) could.hidden = true; }, 200); } }, icon('plus'), input, h('button', { class: 'link', type: 'submit' }, 'Add'), could));
+        mark: o.on ? null : h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')), all: o.on ? null : function () { done(); send(words(o), o); } });
+    });
+  }, function (v) { var x = hints(v); send(x.half ? words(x[0]) : v, x.half || (x[0] && !x[0].at) ? x[0] : null); }));
 
   // ---- the list: one row for everything, and one tick for "got it" (22 Dec 2026: it was 40 buttons, and checking what's at
   // home meant opening five recipes and answering for the onions in each)
-  // Picture and name: what's bought for it (31 Dec 2026: the whole row was the tick). all: the whole row does it, as what's offered to add does
-  function row(o) {
-    return h('li', { class: 'ln' + (o.got ? ' off' : '') + (o.got && o.mark ? ' hush' : '') + (o.mark ? '' : ' flat'), style: o.got && o.mark && tall[o.name] ? 'min-height:' + tall[o.name] + 'px' : null },
-      o.all ? h('button', { class: 'hit', type: 'button', 'aria-label': o.say, onclick: o.all })
-        : o.open ? h('button', { class: 'hit', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': joinDots([o.name, o.sub]) + ': what we buy', onclick: o.open }) : null,
-      productPhoto(o.pic), h('div', { class: 'ln-t' }, h('b', null, o.name), o.sub ? h('span', { class: o.sub === GOT ? 'got' : null }, o.sub) : null, o.deal ? h('span', { class: 'deal' }, o.deal) : null),
-      h('div', { class: 'ln-p' }, o.price, o.qty),
-      o.go ? h('button', { class: 'tk', type: 'button', role: o.role || null, 'aria-checked': o.role ? String(!!o.got) : null, 'aria-label': o.say,
-        onclick: function () { if (!o.got) tall[o.name] = this.parentNode.offsetHeight; o.go(); } }, o.mark) : o.mark);
-  }
-  function opens(l, name, says, pic) { return +pic || (optsFor(buyKey(l)) || []).length ? function () { openLine(l, name, says); } : null; }
   function changed(l) { var t = turning[buyKey(l)]; return t && t.turns && !w.built && !l.sure ? t : null; }      // another one, picked a moment ago, that only the planner can price
   function priceOf(l) { var c = lineCost(l); return c == null ? 'No price' : money(c); }
   function wasPrice(l) { return l.each == null ? 'No price' : money(l.each * (planOf(l) || l.qty || 1)); }
@@ -1735,22 +1721,22 @@ function renderShopping(app) {
     return row({ pic: t ? t.pic : l.pic || l.ref, name: title, got: got, role: 'checkbox', say: title + ', got it at home', mark: fix ? null : tick(got, popped === l.key), open: opens(l, title, joinDots(more(l) || [t ? '' : much, nights]), l.pic || l.ref),
       sub: got ? (fix ? outOf : GOT) : joinDots(more(l) || [t ? '' : noneOf(l.key) && !l.sure ? 'None at Coles' : l.instead ? l.instead + ' instead' : much, nights]), deal: t ? '' : dealNote(l.deal), price: fix ? note(l, got) : t ? null : got ? wasPrice(l) : priceOf(l), qty: over ? qtyPick(l, title, buyQty(l), l.dinnersQty) : null,
       go: fix ? null : function () {
-        if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true); return; }
+        if (!got) { ticked[l.key] = P.lines.filter(function (x) { return x.key === l.key; }); popped = l.key; needAct(l.key, [homeOp(l.key, 'have')], null, true, null, null, [null, asItWas({ k: l.key })]); return; }
         popped = null;
         if (have[l.key] && (E[l.ref] || {}).qty === 0) setQty(l, title, putBack(l));
-        if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, [homeOp(l.key, 'gone')], null, false);
+        if ((S.athome || {})[l.key] || flips[l.key]) needAct(l.key, [homeOp(l.key, 'gone')], null, false, null, null, [null, asItWas({ k: l.key })]);
       } });
   }
   function leftRow(l) { return row({ pic: l.ref, name: nameOf(l.key), open: opens(l, nameOf(l.key), '', l.ref), sub: l.status === 'trolley' ? outOf || 'Not needed' : l.qty > 1 ? l.qty + ' of them' : '', price: note(l) }); }
-  function homeRow(u, op, msg) {
+  function homeRow(u, op, msg, over) {
     var title = nameOf(u.key), t = changed(u);
-    return row({ pic: t ? t.pic : u.id, name: title, open: opens(u, title, nightsFor(u.for), u.id), got: true, role: 'checkbox', say: title + ', got it at home', mark: tick(true), sub: nightsFor(u.for), go: function () { popped = null; needAct(u.key, [op], msg, false); } });
+    return row({ pic: t ? t.pic : u.id, name: title, open: opens(u, title, nightsFor(u.for), u.id), got: true, role: 'checkbox', say: title + ', got it at home', mark: tick(true), sub: nightsFor(u.for), go: function () { popped = null; needAct(u.key, [op], msg, false, null, null, [over, asItWas({ k: u.key, id: u.id })]); } });
   }
   function out(u) { return flips[u.key] === false || askFor(u.key, nameOf(u.key)); }       // or somebody's asked for more
   var at = !changing ? [] : (sh.used || []).filter(function (u) { return !out(u) && !have[u.key] && !ticked[u.key]; }).map(function (u) {
-    return homeRow(u, homeOp(u.key, 'gone'), nameOf(u.key) + ' added to the list.'); })
+    return homeRow(u, homeOp(u.key, 'gone'), nameOf(u.key) + ' added to the list.', buyOver(u.key)); })
     .concat((sh.staples || []).filter(function (u) { return !out(u); }).map(function (u) {
-      return homeRow(u, askOp(nameOf(u.key)), nameOf(u.key) + goesOn()); }));
+      return homeRow(u, askOp((usualOf(u.key) ? 'out of ' : '') + nameOf(u.key), nameOf(u.key)), nameOf(u.key) + goesOn()); }));
 
   // what might be in the cupboard first; meat, fish and fresh food are nearly always bought, so they fold away
   var maybe = changing ? lines.filter(function (l) { return l.keeps; }) : lines, fresh = changing ? lines.filter(function (l) { return !l.keeps; }) : [];
@@ -1787,6 +1773,237 @@ function renderShopping(app) {
         var e = E[r.ref]; setQty(r, r.name, r.n || 1); toast(r.name + ' added to the list.', function () { setQty(r, r.name, e ? e.qty : null); });      // it's further up now, out of sight
       } });
   }
+  popped = null;
+}
+// ---- the Pantry tab: what's thought to be at home, and how much of it (1 Jan 2027). The planner works it out from what's been bought, cooked and said (Code.gs larder_); a tick here is the recipes' and the
+// list's own, so it shows on all three at once, whichever it's tapped on
+var CARDS = [['f', 'Fruit, veg and herbs'], ['m', 'Meat and fish'], ['d', 'Dairy and eggs'], ['z', 'Frozen'], ['p', 'Pasta, rice and tins'], ['s', 'Sauces and oils'], ['h', 'Spices'], ['b', 'Breakfast and snacks'],
+  ['k', 'Baby and kids'], ['o', 'Household'], ['x', 'Other']];
+var PARTS = [[1, 'Full'], [0.75, 'Most'], [0.5, 'Half'], [0.25, 'Some'], [0.1, 'Low']];
+var offRows = {};                                      // what's been ticked off on this visit: the planner drops what isn't there, so it's kept here to be ticked back
+var undone = {};                                       // of what's been flipped (needAct), what went back to how it was
+var putNew = {};                                       // what's been put in that wasn't on the tab
+var pots = {}, stays = {};                             // pots: how much of something there is, set a moment ago, till it's answered. stays: where each thing touched on this visit was, so nothing jumps under a thumb
+function potId(o) { return o.own ? 'own ' + o.n.toLowerCase() : o.id ? 'r' + o.id : o.k; }
+function potName(o) { return o.n || nameOf(o.k); }
+// a night to come needs it, and they've said there's none, or too little
+function lacks(k) { return !!k && (S.larder || []).some(function (o) { var x = o.k === k && o.for ? potNow(o) : null; return x && (x.no || (x.a != null && o.w > x.a + 0.2 * o.z)); }); }
+function inNights(k) { return !!k && (S.larder || []).some(function (o) { return o.k === k && o.for; }); }
+// what a tick counts: a pack, or what the dinners need of it, and before the shop comes what the nights till then take as well (Code.gs pack_, larder_)
+function packOf(o) { var came = weekCame(), n = came ? Math.max(o.d || 0, o.w || 0) : o.d || 0, h = o.h || o.z || 0; return (n > h ? Math.ceil(n) : h) + (came ? 0 : o.w || 0); }
+// whether that much of it leaves the dinners short: the shop buys one for any of it that's missing (Code.gs estimate_); once it's come, near enough does
+function shortOf(o, n) {
+  var few = o.u === 'each' ? 0.02 : 0.5, left = n - (o.w || 0);
+  return weekCame() ? Math.max(o.d || 0, o.w || 0) > n + 0.2 * o.z : left <= few || (o.d || 0) > left + few;
+}
+function dayPlus(d, n) { return new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); }
+// when it goes off, for how much there is of it now (Code.gs larder_): more than there was is as good as new, and what they say there is does for the week's dinners
+function useBy(o, x) {
+  var more = o.no || x.a > o.a, last = S.week.start ? dayPlus(S.week.start, 6) : '', by;
+  if (o.id || x.no || o.for || (more ? !o.f : !o.by)) return undefined;
+  by = [o.by || '', last, more ? dayPlus(S.today, o.f) : ''].sort().pop();
+  return by <= dayPlus(S.today, 10) && by !== last ? by : undefined;
+}
+// a food the planner knows, and had no reason to list
+function knownPot(k) {
+  var t = ((S.shopping && S.shopping.known || []).filter(function (x) { return x[0] === k; })[0] || [])[6];
+  return t ? Object.assign({ k: k, no: 1 }, t) : null;
+}
+// as it is now: what the planner made of it, and anything tapped since, here or on another tab
+function potNow(o) {
+  var id = potId(o), e = o.id && ((S.shopping || {}).edits || {})[o.id], got = !!e && e.qty === 0, x = Object.assign({}, o);
+  if (o.t != null && !got) { x.s = o.t; if (!o.t) { x.no = 1; delete x.s; } }       // ticked off the list, and back on since
+  if (o.t == null && got && (o.no || o.s < 0.5)) { x.s = 0.5; delete x.no; }          // or ticked off it a moment ago
+  delete x.t; o = Object.assign({}, x);
+  var f = flips.hasOwnProperty(id) ? id : o.k && flips.hasOwnProperty(o.k) ? o.k : null, on = f == null || undone[f] ? !o.no : flips[f];      // (taken back, it's as the planner had it)
+  if (pots[id]) { ['no', 'a', 's'].forEach(function (k) { delete x[k]; }); Object.assign(x, pots[id]); x.by = useBy(o, x); return x; }
+  var away = o.k && flips[o.k] && !undone[o.k] && !(o.id && flips.hasOwnProperty(id));      // ticked on the list or in a recipe: that's a whole one of it
+  if (on && !o.no && o.id && away) { x.s = 1; return x; }
+  if (on && !o.no && o.a < packOf(o) && away) { x.a = packOf(o); x.by = useBy(o, x); }      // there's some, and it's been ticked where more was needed
+  if (on === !o.no) return x;
+  if (!on) { x.no = 1; delete x.a; delete x.s; return x; }
+  delete x.no;
+  if (o.id && !o.own) x.s = away ? 1 : 0.5; else if (o.z) { x.a = packOf(o); x.by = useBy(o, x); }
+  return x;
+}
+function potKind(o) { return o.all || o.own ? '' : o.id ? 'part' : o.c || o.u === 'each' ? 'each' : /[shb]/.test(o.g) || (o.g === 'f' && packOf(o) <= 60) ? 'part' : 'weight'; }      // herbs: nobody weighs a bunch
+function fullOf(o) { return o.g === 'f' ? packOf(o) : o.z; }
+function halves(n) { var x = Math.max(1, Math.round(n * 2)); return (x > 1 ? Math.floor(x / 2) : '') + (x % 2 ? '½' : ''); }
+function partOf(s) { return PARTS.filter(function (p, i) { return s >= [0.875, 0.625, 0.375, 0.175, 0][i]; })[0]; }
+function about(n) { var by = n < 20 ? 1 : n < 100 ? 5 : n < 1000 ? 10 : 100; return Math.round(n / by) * by; }
+function weightOf(n, u) { n = about(n); return n < 1000 ? n + u : n / 1000 + (u === 'g' ? 'kg' : 'L'); }
+function potSays(o) {                                  // how much of it: "3", "520g", "Half"
+  var k = potKind(o), n;
+  if (!k || o.no || (o.a == null && o.s == null)) return '';
+  if (k === 'weight') return weightOf(o.a, o.u);
+  n = o.s != null ? o.s : o.a / (k === 'part' ? fullOf(o) : o.c || 1);
+  return k === 'part' ? (n < 1.25 ? partOf(n)[1] : halves(n) + ' packs') : n < 0.8 && !o.c ? partOf(n)[1] : halves(n);
+}
+function potPicks(o) {                                 // what it can be set to: [how it reads, how much that is]
+  var k = potKind(o), one = o.c || 1, out = [], n;
+  if (k === 'part') out = PARTS.map(function (p) { return [p[1], o.id ? { s: p[0] } : { a: Math.round(p[0] * fullOf(o) * 10) / 10 }]; }).concat(o.id ? [] : [[2, { a: 2 * fullOf(o) }], [3, { a: 3 * fullOf(o) }]].map(function (x) { return [x[0] + ' packs', x[1]]; }));
+  else if (k === 'weight') out = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4].map(function (p) { return [weightOf(p * o.z, o.u), { a: about(p * o.z) }]; });
+  else for (n = 0.5; n <= Math.max(10, Math.ceil((o.a || 0) / one) + 4); n += n < 2 ? 0.5 : 1) out.push([n < 0.8 && !o.c ? partOf(n)[1] : halves(n), { a: Math.round(n * one * 100) / 100 }]);
+  if (k !== 'part' && potSays(o) && !out.some(function (x) { return x[0] === potSays(o); })) out.push([potSays(o), { a: o.a }]);      // what it is now
+  return out.sort(function (a, b) { return k === 'part' ? 0 : a[1].a - b[1].a; });
+}
+// what this week's list has of it, or what's on its way
+function potComing(o) {
+  var sh = S.shopping || {}, up = S.week.built && (sh.dinners || []).concat(sh.regulars || [], sh.other || []).filter(function (l) { return (o.id ? (l.of || l.ref) === o.id || l.ref === o.id : l.key === o.k) && buyQty(l) > 0 && /^(waiting|trolley|ordered)$/.test(l.status); })[0];
+  return o.own ? '' : up ? WORDS[up.status][0] : onList(S, { ref: o.id, key: o.k }).length || (sh.dinners || []).some(function (l) { return lineOff(l) && l.usually && l.usually.of === o.id; }) ? S.week.built ? 'On next week’s list' : 'On the list' : '';
+}
+// there's none now of something the week's dinners counted on: it's back on the list the moment it's said, as the planner will have it. Once the
+// shop's come there's no more to buy for them: the Pantry and the recipe say what's missing
+function weekCame() { return S.week.built && !S.week.missed && S.today >= S.week.start; }
+function buyOver(k, left) {                             // left: how much of it there'd still be
+  var sh = S.shopping || {}, u = (sh.used || []).filter(function (x) { return x.key === k; })[0], n = (sh.known || []).filter(function (x) { return x[0] === k; })[0] || [], left = (sh.spare || []).filter(function (x) { return x.key === k; })[0];
+  if (!u && left) u = { id: left.ref, for: S.week.nights.filter(function (x) { return x.recipe && ((x.recipe.value || {}).keys || []).indexOf(k) >= 0; }).map(function (x) { return x.dinner; }) };      // in the trolley, and not needed till now
+  if (!u || weekCame()) return null;
+  var o = (optsFor(k) || []).filter(function (x) { return x[0] === (u.id || n[1]); })[0] || [], l = { ref: u.id || '', key: k, name: nameOf(k), size: /^(approx|1 each$)/i.test(o[2] || '') ? '' : (o[2] || '').replace(/mL\b/, 'ml'), qty: 1, plan: 1, each: n[2] != null ? n[2] : null, for: u.for, status: S.week.built ? 'later' : 'planned', keeps: true, pic: u.id || '', deal: null };
+  var row = (S.larder || []).filter(function (x) { return x.k === k; })[0] || knownPot(k) || {}, per = /^(g|ml)$/.test(row.u) ? o[4] : ((o[5] || {}).pack || [])[0], many = per > 0 && row.d ? Math.max(1, Math.ceil((row.d - (left || 0)) / per - 0.1)) : 1;      // (Code.gs packsFor_)
+  if (many > 1) { l.qty = l.plan = many; l.each = eachOf(o, many); }
+  return function (s) {
+    var sh = s.shopping, in_ = function (x) { return x.key === k || (l.ref && (x.ref === l.ref || x.of === l.ref)); }, had;
+    if (!sh || !sh.dinners || sh.dinners.some(function (x) { return x.key === k; })) return;
+    l = Object.assign({}, l); had = (sh.spare || []).concat(sh.regulars || []).filter(in_)[0];       // it's in there already, or it's on the list as a usual thing: the dinner's, now
+    if (had && !s.week.built && had.qty > 1 && had.each != null) Object.assign(l, { own: had.each, dinnersQty: 1, too: true });
+    if (had) { Object.assign(l, { qty: had.qty, plan: had.qty, each: had.each, status: had.status, paid: had.paid }); ['spare', 'regulars'].forEach(function (n) { sh[n] = (sh[n] || []).filter(function (x) { return !in_(x); }); }); }
+    sh.dinners.push(l);
+  };
+}
+// and once the trolley's filled, something the dinners were short of that's there after all: what's in the trolley for it is to take out
+function foundIt(k) {
+  return weekCame() ? null : function (s) {
+    var sh = s.shopping, off = sh && s.week.built && (sh.dinners || []).filter(function (x) { return x.key === k && /^(later|waiting|trolley|ordered)$/.test(x.status); });
+    if (!off || !off.length) return;
+    sh.dinners = sh.dinners.filter(function (x) { return off.indexOf(x) < 0; });
+    sh.spare = (sh.spare || []).concat(off.filter(function (x) { return /^(trolley|ordered)$/.test(x.status); }).map(function (x) { return { ref: x.ref, key: k, qty: x.qty, each: x.each, status: x.status, paid: x.paid }; }));
+  };
+}
+// the list's own lines for it as they are now, and its row, for an Undo to put back
+function asItWas(o) {
+  var sh = S.shopping || {}, at = ['dinners', 'regulars', 'regularsOff', 'asked', 'spare', 'used', 'staples', 'home'], had = {}, asks = (S.pantry || []).filter(asksFor(o)), rows = (S.larder || []).filter(row), e = o.id && (sh.edits || {})[o.id], mine = function (l) { return !!(o.id && (l.ref === o.id || l.of === o.id) || o.k && l.key === o.k); };
+  at.forEach(function (n) { had[n] = (sh[n] || []).filter(mine); });
+  function row(p) { return !!(o.id && p.id === o.id || o.k && p.k === o.k); }
+  return function (s) { if (s.larder) s.larder = s.larder.filter(function (p) { return !row(p); }).concat(rows); var t = s.shopping; if (!t) return; at.forEach(function (n) { if (t[n]) t[n] = t[n].filter(function (l) { return !mine(l); }).concat(had[n]); }); if (e && t.edits) t.edits[o.id] = e; s.pantry = (s.pantry || []).filter(function (p) { return !asksFor(o)(p); }).concat(asks); };
+}
+function asksFor(o) { return function (p) { return !!(o.k && p.key === o.k || o.id && (p.refs || []).indexOf(o.id) >= 0); }; }
+// its line on the list, when somebody's taken that off: none of it at home, and that one's wanted again
+function takenOff(k) {
+  var sh = S.shopping || {}, off = function (ref) { return !!ref && ((sh.edits || {})[ref] || {}).qty === 0; }, u;
+  return (k && ((sh.dinners || []).filter(function (l) { return l.key === k && off(l.ref); })[0] || ((u = (sh.used || []).filter(function (x) { return x.key === k && off(x.id); })[0]) && { ref: u.id }))) || null;
+}
+// what asking for it puts on the list: its product, by what the Pantry has for it
+function askLine(o, name) {
+  var sh = S.shopping || {}, r = o.id ? (sh.regulars || []).concat(sh.regularsOff || []).filter(function (x) { return (x.of || x.ref) === o.id || x.ref === o.id; })[0] : (sh.known || []).filter(function (x) { return x[0] === o.k; })[0];
+  return o.id ? { ref: o.id, key: o.k || '', name: name, pic: r && (r.pic || r.ref) || o.id, each: r ? r.each : null, qty: o.q || 1 } : r ? { ref: r[1], key: o.k, name: name, pic: r[1], each: r[2], qty: 1 } : null;
+}
+function unask(o) { return function (s) { s.pantry = (s.pantry || []).filter(function (p) { return !asksFor(o)(p); }); var a = s.shopping && s.shopping.asked; if (a) s.shopping.asked = a.filter(function (l) { return !(o.id && (l.ref === o.id || l.of === o.id) || o.k && l.key === o.k); }); }; }
+function bothOf(f, g) { return f && g ? function (s) { f(s); g(s); } : f || g; }
+// how much there is of it from now on. to: { no: 1 } none, { a } or { s } that much, or nothing: there's some
+function setPot(o, to, msg) {
+  var id = potId(o), was = potNow(o), at = 'pantry ' + id, name = potName(o), gone = !!to.no, some = to.a != null || to.s != null, ops, covers = !gone, over = null, r, ask, line, held;      // over: what it does to the list, till the planner says
+  stays[id] = stays[id] || (was.no ? 'out' : 'in');
+  function left(key, n, u, had) { return ['setHome', [key, 'left', null, [n, u, had || 0, u], name], ['setHome', [key, 'left', null, [had || 0, u, n, u], name]]]; }
+  if (o.own) {
+    ops = [['setHome', ['own', gone ? 'gone' : 'have', null, null, name], ['setHome', ['own', gone ? 'have' : 'gone', null, null, name]]]];
+  }
+  else if (o.all) {
+    ask = askFor(o.k, name); ops = [gone ? askOp(name) : fineOp(ask ? ask.what : name)]; line = askLine(o, name);
+    if (gone) { msg = msg || name + goesOn(); over = askOver(name, line); } else over = unask(o);
+  }
+  else if (o.id) {
+    r = (S.shopping.regulars || []).concat(S.shopping.regularsOff || []).filter(function (x) { return (x.of || x.ref) === o.id || x.ref === o.id; })[0]; ask = askFor(o.k, name);
+    line = askLine(o, name);
+    if (gone) {                                        // none of it: that's asking for it, and says how long the last one lasted
+      ops = [askOp('out of ' + name, name)];
+      if (!onList(S, { ref: o.id, key: o.k }).length) msg = msg || name + goesOn();
+      over = bothOf(o.k && buyOver(o.k), askOver('out of ' + name, line));
+    } else {
+      var all = (o.z || 0) * (o.q || 1), want = weekCame() ? Math.max(o.d || 0, o.w || 0) : (o.d || 0) + (o.w || 0);
+      if (!some) to = { s: all ? Math.min(1, Math.max(0.5, Math.ceil(want / all * 100) / 100)) : 0.5 };      // ticked: half of what they usually get, or what the dinners need of it
+      var lot = Math.round(Math.max(to.s * all, some ? 0 : Math.ceil(want)) * 100) / 100, short = all > 0 && shortOf(o, lot);      // as the dinners count it
+      if (o.a != null) to = Object.assign({}, to, { a: lot });
+      var due = o.e && S.week.start ? Date.parse(S.today) + Math.max(1, Math.round(to.s * o.e)) * 864e5 < Date.parse(S.week.start) + (S.week.built ? 14 : 7) * 864e5 : to.s <= 0.25;      // gone by the end of the week that's shopped for
+      held = ask && due; if (due) ask = null;          // asked for, and it is still to buy
+      over = bothOf(ask && unask(o), o.k && foundIt(o.k));
+      if (short) { covers = false; over = bothOf(ask && unask(o), buyOver(o.k)); }
+      if (to.s <= 0.25) over = bothOf(over, function (s) { var E = s.shopping.edits || {}; if (E[o.id] && E[o.id].qty === 0) delete E[o.id]; });      // ticked off the list, and low since: that one stands
+      ops = (ask ? [fineOp(ask.what)] : []).concat([left('r' + o.id, Math.round(to.s * 100), 'pc', Math.round((was.s || 0) * 100))], o.k && (o.a != null || (S.shopping.dinners || []).some(function (l) { return l.key === o.k; })) ? [left(o.k, lot, o.u, o.a || 0)] : []);
+      if (o.e && r && !S.week.built && S.week.start) {       // one that's only bought when it runs low: on the list, or off it (Code.gs buildState)
+        var lasts = !due, on = S.shopping.regulars.indexOf(r) >= 0;
+        over = bothOf(over, function (s) {
+          var sh = s.shopping, x = Object.assign({}, r), not = function (y) { return y.ref !== r.ref; };
+          if (lasts && !on) sh.regularsOff = sh.regularsOff.map(function (y) { return y.ref === r.ref ? Object.assign({}, y, { why: 'Fine this week', waits: undefined }) : y; });
+          if (lasts && on && !/early/.test(r.why)) { sh.regulars = sh.regulars.filter(not); sh.regularsOff = (sh.regularsOff || []).concat([Object.assign(x, { n: r.qty, why: 'Fine this week' })]); }
+          if (!lasts && !on && !r.waits) { sh.regularsOff = sh.regularsOff.filter(not); sh.regulars = sh.regulars.concat([Object.assign(x, { qty: r.n || 1, why: 'Running low' })]); }
+        });
+      }
+    }
+  } else {
+    ops = [some ? left(o.k, to.a, o.u, was.a) : homeOp(o.k, gone ? 'gone' : 'have')];
+    covers = !gone && (!some || !shortOf(o, to.a));
+    over = bothOf(covers ? foundIt(o.k) : buyOver(o.k, gone ? 0 : to.a - (o.w || 0)), covers && !some ? unask(o) : null);      // (a tick answers an ask of it, too)
+    if (!gone && !some) to = { a: packOf(o) || undefined };
+  }
+  var back = gone && takenOff(o.k); if (back) setQty(back, name, putBack(back));
+  var had = pots[id] || (was.no ? { no: 1 } : was.s != null ? { s: was.s } : was.a != null ? { a: was.a } : {});
+  pots[id] = to; popped = gone ? null : id;
+  if (gone) { offRows[id] = Object.assign({}, o, { no: 1 }); ['a', 's', 'by', 'for', 'w', 't'].forEach(function (x) { delete offRows[id][x]; }); }
+  if (some) delete sent[at];                           // how much there is isn't the other way from a tick
+  needAct(id, ops, msg, covers, function () { pots[id] = had; if (back) setQty(back, name, 0); }, at, [over, o.own ? null : asItWas(o)], o.id && !held && o.k);
+  if (some) delete sent[at];                           // tapped back after that, it's how much there is now that comes back
+}
+function renderPantry(app) {
+  var all = (S.larder || []).slice();
+  add(app, head('Pantry', 'Estimated from your shops and dinners'));
+  if (offline) add(app, offlineNote('pantry'));
+  if (!S.larder) { add(app, h('section', { class: 'card' }, h('p', { class: 'rv-empty' }, 'This isn’t ready yet. Look again a bit later.'))); return; }
+  function find(x) { return all.filter(function (o) { return x.ref && o.id === x.ref || x.key && o.k === x.key; })[0]; }
+  function addRow(o) { if (o && !all.some(function (p) { return potId(p) === potId(o); })) all.push(o); }
+  Object.keys(pots).forEach(function (id) { addRow(pots[id].row); });      // put in a moment ago
+  Object.keys(flips).forEach(function (k) { if (flips[k] && !find({ key: k })) addRow(knownPot(k)); });      // or ticked on another tab
+  Object.keys(offRows).forEach(function (id) { addRow(offRows[id]); });
+  all = all.filter(function (o) { return !(o.own || putNew[potId(o)]) || offRows[potId(o)] || !potNow(o).no; });      // put in and undone: as if it never was
+
+  // ---- what they have that isn't here
+  function rowFor(x) { return knownPot(x.key) || { k: x.key, g: 'x', z: 1, u: 'each', no: 1 }; }
+  function putIn(o, n) {
+    var id = potId(o), c = potKind(o) === 'each' && n > 1 ? { a: n * (o.c || 1) } : {};
+    stays[id] = 'in'; if (!find({ ref: o.id, key: o.k })) putNew[id] = 1;
+    setPot(o, c, potName(o) + ' is in the pantry.');
+    if (!find({ ref: o.id, key: o.k }) || o.own) { pots[id].row = o; render(); }
+  }
+  add(app, addBox('have', 'Add something you have', 'Something you have at home', function (v, done) {
+    return hints(v).map(function (x) {
+      var o = find(x) || rowFor(x), now = potNow(o), name = potName(o);
+      return lineRow({ pic: x.pic, name: name, say: now.no ? 'Add ' + name : 'Go to ' + name, sub: now.no ? null : 'At home', price: now.no ? null : potSays(now), mark: now.no ? h('span', { class: 'tick plus', 'aria-hidden': 'true' }, icon('plus')) : null,
+        all: function () { done(); if (now.no) putIn(o, x.n); else document.activeElement.blur(), show(o); } });
+    });
+  }, function (v) {
+    var x = hints(v), y = x.half || (x[0] && (!x[0].at || (x[0].at < 2 && !(x[1] && x[1].at < 2)))) ? x[0] : null, o = y ? find(y) || rowFor(y) : null, words = cap(v.replace(/\s+/g, ' ')).slice(0, 60);
+    if (o && !potNow(o).no) { show(o); return; }
+    putIn(o || all.filter(function (p) { return p.own && p.n.toLowerCase() === words.toLowerCase(); })[0] || { own: 1, n: words, g: 'x', no: 1 }, y && y.n);
+  }));
+  function show(o) {
+    var el = [].filter.call(app.querySelectorAll('.ln .tk'), function (b) { return b.getAttribute('aria-label') === potName(o) + ', at home'; })[0];
+    if (el) el.parentNode.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  }
+
+  function row(o) {
+    var now = potNow(o), id = potId(o), name = potName(o), says = potSays(now), picks = now.no || !potKind(o) ? [] : potPicks(now), pic = o.id || (S.pics || {})[o.k] || ((S.shopping.known || []).filter(function (k) { return k[0] === o.k; })[0] || [])[1];
+    var pick = says && h('select', { 'aria-label': 'How much ' + name, onchange: function () { var c = picks[this.selectedIndex - 1]; setPot(o, c ? c[1] : { no: 1 }); } }, h('option', null, 'None'), picks.map(function (p) { return h('option', { selected: p[0] === says }, p[0]); }));
+    var soon = now.by && dayOf(now.by), days = (now.for || []).map(function (n) { return n.slice(0, 3); }).join(', ');
+    return lineRow({ pic: pic, name: name, out: !!now.no, role: 'checkbox', say: name + ', at home', mark: tick(!now.no, popped === id), open: o.own ? null : opens({ key: o.k, ref: o.id || '', id: pic }, name, days, pic),
+      sub: joinDots([now.no && days ? 'Needed ' + days : days, soon && !now.no ? 'Use up by ' + (Date.parse(now.by) - Date.parse(S.today) < 6 * 864e5 ? soon.slice(0, 3) : soon) : '', potComing(o)]) || null,
+      qty: pick ? h('label', { class: 'qty amt' }, says, icon('updown'), pick) : null, go: function () { setPot(o, now.no ? {} : { no: 1 }); } });
+  }
+  function byName(a, b) { return potName(a).localeCompare(potName(b)); }
+  function where(o) { return stays[potId(o)] || (potNow(o).no ? 'out' : 'in'); }
+  var cards = CARDS.map(function (c) { var l = all.filter(function (o) { return (o.g || 'x') === c[0]; }).sort(byName); return [c[1], l.filter(function (o) { return where(o) === 'in'; }), l.filter(function (o) { return where(o) === 'out'; })]; });
+  cards.forEach(function (c) { if (c[1].length) add(app, h('section', { class: 'card', 'aria-label': c[0] }, h('div', { class: 'card-h' }, h('h3', null, c[0])), h('ul', { class: 'list lines' }, c[1].map(row)))); });
+  var out = cards.filter(function (c) { return c[2].length; });
+  add(app, out.length ? h('section', { class: 'card', 'aria-label': 'Not at home' }, fold('Not at home', out.reduce(function (n, c) { return n + c[2].length; }, 0), out.map(function (c) { return [h('h4', { class: 'grp' }, c[0]), h('ul', { class: 'list lines' }, c[2].map(row))]; }))) : null);
   popped = null;
 }
 // ---- asking for something, and taking it back: both show at once, and settle to what the planner made of it when it answers
@@ -1839,14 +2056,13 @@ function withAsk(l, n) { return l.left == null ? n : (l.dinnersQty || l.qty) + M
 function onList(s, o) {
   var sh = s.shopping, off = (sh.regularsOff || []).map(function (r) { return Object.assign({ off: true }, r); });
   return (s.week.built ? [] : (sh.dinners || []).concat(sh.regulars, off)).concat(sh.asked || []).filter(function (l) {
-    return (o.ref && (l.ref === o.ref || l.of === o.ref) || o.key && l.key === o.key) && !l.needs && buyQty(l) > 0;
+    return (o.ref && (l.ref === o.ref || l.of === o.ref) || o.key && l.key === o.key) && !l.needs && (l.next || buyQty(l) > 0);
   });
 }
-function askNow(v, o) {                                // o: what was picked (hints). -> whether it went
-  var l = { what: v, who: S.name, next: S.week.built, status: 'planned', ref: '', name: '', pic: '', qty: 1, each: null }, ok = false, p = call('addRequest', 'pantry', v);
+function askOver(v, o) {                               // what asking for it does to the list, until the planner says. o: what was picked (hints)
+  var l = { what: v, who: S.name, next: S.week.built, status: 'planned', ref: '', name: '', pic: '', qty: 1, each: null };
   if (o) { l.ref = l.of = o.ref; l.key = o.key; l.name = o.name; l.pic = o.pic; l.each = o.each; l.shelf = true; l.qty = l.plan = o.qty; } else l.saving = true;       // known: whole from the first moment
-  p.then(function () { ok = true; }, function () { /* act says why */ });
-  return actOver(function (s) {
+  return function (s) {
     var a = s.shopping && s.shopping.asked, E = (s.shopping || {}).edits || {}, on = [];
     if (!a) return;
     if (o) {                                         // on the list already: it's that line, for as many as were asked for (Code.gs onAnyway)
@@ -1854,12 +2070,18 @@ function askNow(v, o) {                                // o: what was picked (hi
         .forEach(function (r) { if (E[r] && E[r].qty != null && E[r].qty < l.qty) delete E[r]; });
       on = onList(s, o);
       (function (x) {
-        var n = x ? withAsk(x, l.qty) : 0;
+        var n = x ? withAsk(x, o.n ? l.qty : 1) : 0;      // no number said: one, on top of what the dinners use up
         if (x && n > buyQty(x)) { if (x.own == null && x.for && x.each != null) { x.own = x.qty * x.each; x.dinnersQty = x.qty; } x.qty = x.plan = n; }
       })(on.filter(function (x) { return o.key && x.key === o.key; }).pop() || on[0]);
     }
     if (!on.length && !a.some(function (x) { return x.what.toLowerCase() === v.toLowerCase(); })) a.push(l);
-  }, p, heard(v), function () {
+    if (o && o.ref && !s.week.built) s.shopping.regularsOff = (s.shopping.regularsOff || []).filter(function (x) { return x.ref !== o.ref && x.of !== o.ref; });      // it's not one that can wait, now
+  };
+}
+function askNow(v, o) {                                // -> whether it went
+  var ok = false, p = call('addRequest', 'pantry', v);
+  p.then(function () { ok = true; }, function () { /* act says why */ });
+  return actOver(askOver(v, o), p, heard(v), function () {
     var op = askOp(v);
     actOver(function (s) { var a = s.shopping && s.shopping.asked; if (a) s.shopping.asked = a.filter(function (x) { return x.what !== v; }); }, undoing([op], [op[2]]), null);
   }).then(function () { return ok; });
@@ -1940,6 +2162,7 @@ function setTab(t, top) {
   if (t === tab) { if (t === 'recipes' && rxShelf && window.scrollY < 4) { rxShelf = null; render(); } window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); return; }
   tabY[tab] = window.scrollY;
   if (tab === 'shopping') { ticked = {}; tall = {}; }
+  stays = {}; offRows = {}; gotRows = {};
   tab = t;
   try { history.replaceState(history.state, '', t === 'dinners' ? location.pathname + location.search : '#' + t); } catch (e) { /* file preview */ }
   if (S) render();
@@ -1949,6 +2172,7 @@ function setTab(t, top) {
 document.getElementById('tabDinners').addEventListener('click', function () { setTab('dinners'); });
 document.getElementById('tabShopping').addEventListener('click', function () { setTab('shopping'); });
 document.getElementById('tabRecipes').addEventListener('click', function () { setTab('recipes'); });
+document.getElementById('tabPantry').addEventListener('click', function () { setTab('pantry'); });
 
 // ---- the Recipes tab: every dinner, as a featured carousel and shelves to swipe; tap one to open it ----
 var rxQuery = '', rxShelf = null;
@@ -2163,15 +2387,16 @@ var flips = {}, flipNo = {};
 // Undo, those very taps are taken back (Code.gs undo), so it's as it was: "gone" said there was none, where half an onion had been counted on
 // (place: where it was tapped, for an Undo pressed once the recipe's been closed)
 var sent = {};
-function needAct(id, ops, msg, home, also, place) {
-  var mine = flipNo[id] = (flipNo[id] || 0) + 1, p = null;       // tapped again before the first answer: the last tap is the one that stands
-  var at = place || (reading && rvNow ? rvNow.id : '') + ' ' + id, was = sent[at] && sent[at].home !== home ? sent[at] : null;
-  flips[id] = home;
-  if (was) { delete sent[at]; if (also) also(); if (was.also) was.also(); p = undoing(was.ops, ops); }      // and what this move did to the line itself isn't wanted either
-  else { sent[at] = { ops: ops, home: home, also: also }; ops.forEach(function (o) { if (p) p.catch(function () { /* the last one says */ }); p = call.apply(null, [o[0]].concat(o[1])); }); }
+function needAct(id, ops, msg, home, also, place, over, food) {      // over: what it changes on the list till it's answered, and what its Undo does (the Pantry's: a recipe's and the list's own ticks say it themselves). food: one of the usual things, as the recipes know it
+  var ids = food ? [id, food] : [id], mine = ids.map(function (i) { flips[i] = home; delete undone[i]; return flipNo[i] = (flipNo[i] || 0) + 1; }), p = null;       // tapped again before the first answer: the last tap is the one that stands
+  var at = place || (reading && rvNow ? rvNow.id : '') + ' ' + id, was = sent[at] && sent[at].home !== home ? sent[at] : null, off = (was && was.back) || (over && over[0]);
+  off = off && lay(off);
+  if (was) { ids.forEach(function (i) { undone[i] = 1; }); delete sent[at]; if (was.off) was.off(); if (also) also(); if (was.also) was.also(); p = undoing(was.ops, ops); }      // and what this move did to the line itself isn't wanted either
+  else { sent[at] = { ops: ops, home: home, also: also, off: off, back: over && over[1] }; ops.forEach(function (o) { if (p) p.catch(function () { /* the last one says */ }); p = call.apply(null, [o[0]].concat(o[1])); }); }
+  if (off) p = p.then(function (s) { off(); return s; }, function (e) { off(); throw e; });
   refreshNeed(); if (!reading) render();
-  if (msg) toast(msg, function () { if (was && also) also(); needAct(id, was ? was.ops : ops.map(function (o) { return o[2]; }).reverse(), null, !home, was && was.also, at); });
-  act(p, null).then(function () { if (flipNo[id] === mine) delete flips[id]; if (reading) refreshNeed(); else render(); });
+  if (msg) toast(msg, function () { if (was && also) also(); needAct(id, was ? was.ops : ops.map(function (o) { return o[2]; }).reverse(), null, !home, was && was.also, at, over && [over[1], (was && was.back) || over[0]], food); });
+  act(p, null).then(function () { ids.forEach(function (i, n) { if (flipNo[i] === mine[n]) { delete flips[i]; delete pots[i]; } }); if (reading) refreshNeed(); else render(); });
 }
 function undoing(ops, orElse) { var two = function (o) { return o.slice(0, 2); }; return call('undo', ops.map(two), orElse.map(two)); }      // orElse: once the planner has acted on them
 function homeOp(k, state, rid) { return ['setHome', rid ? [k, state, rid] : [k, state], ['setHome', [k, state === 'have' ? 'gone' : 'have']]]; }
@@ -2249,18 +2474,31 @@ function needItems(r, use, gone) {
     use = use.concat((r.value.keys || []).filter(function (k) { return !onCard[k] && !/^(water|salt|ignore)$/.test(k) && (r.value.staples || []).indexOf(k) < 0 && (gone || []).indexOf(k) < 0; })      // still there once it's ticked
       .map(function (k) { return { what: nameOf(k), amount: '', where: '', keys: [k], ref: 'k:' + k }; }));
   }
+  var been = live && !S.week.nights.some(function (n) { return n.recipe && n.recipe.id === r.id && n.date >= S.today; });      // cooked already: what there is now is nothing to do with it
   var items = use.map(function (u) {
     var k = keyFor(u, r), label = k ? nameOf(k) : cap(u.what), id = k || label, it = { u: u, key: k, id: id, label: label, buy: false };
     var say = cap(u.what), at = S.athome || {}, cur = !live && isCur(r);           // toasts name it as the row does ("Instant noodles", not the costing's "Ramen")
     var words = shopWords(k, u.what), ask = askFor(k, words);
+    var pot = k && ((S.larder || []).filter(function (o) { return o.k === k; })[0] || knownPot(k)) || { k: k || '-' }, there = !pot.id && !pot.all && pot.a != null;      // the Pantry's row for it
+    function tied(f) { return [f, asItWas(pot)]; }                                 // what a tick here does to the list and the Pantry, till it's answered
     function need() {                                                              // once it's filled, "onions" is only for next week's: "out of" says there are none
-      needAct(id, (cur && k && at[k] ? [homeOp(k, 'gone')] : []).concat([askOp((S.week.built ? 'out of ' : '') + words, words)]), say + goesOn(), false);
+      var back = takenOff(k), out = S.week.built || usualOf(k), v = (out ? 'out of ' : '') + words;      // one of the usual things: out of it, so the Pantry and the planner know how long it lasted
+      if (back) setQty(back, say, putBack(back));
+      needAct(id, (cur && k && at[k] ? [homeOp(k, 'gone')] : []).concat([askOp(v, words)]), say + goesOn(), false, back && function () { setQty(back, say, 0); }, null, tied(bothOf(out && buyOver(k), askOver(v, k ? askLine(pot, words) : null))));
     }
-    function gotIt() { needAct(id, [homeOp(k, 'have', live ? null : r.id)], say + ' counted at home.', true); }       // which answers the ask too
-    function fine() { needAct(id, [fineOp(ask.what)], say + ' taken off the list.', true); }
+    function gone(msg) { needAct(id, [homeOp(k, 'gone')], msg || say + ' taken off what’s at home.', false, null, null, tied(buyOver(k))); }
+    function gotIt() { needAct(id, [homeOp(k, 'have', live ? null : r.id)], say + ' counted at home.', true, null, null, tied(bothOf(foundIt(k), unask(pot)))); }       // which answers the ask too
+    function fine() { needAct(id, [fineOp(ask.what)], say + ' taken off the list.', true, null, null, tied(unask(pot))); }
     function wanted() {
       it.buy = true;
       if (!/^needs/.test(ask.status)) it.move = cur || !k || ((r.value && r.value.staples) || []).indexOf(k) >= 0 ? fine : gotIt;
+      return it;
+    }
+    if (been) { it.sure = true; return it; }
+    var row = k && (cur || (live && weekCame())) && (S.larder || []).filter(function (o) { return o.k === k && o.for; })[0];
+    if (row) {                         // the shop's been, so what's there is the Pantry's to say, and a tick here is its own (1 Jan 2027)
+      it.sure = true; it.buy = lacks(k);
+      it.move = function () { var none = !it.buy; setPot(row, none ? { no: 1 } : {}, none && row.id ? null : say + (none ? ' taken off what’s at home.' : ' counted at home.')); };
       return it;
     }
     if (cur) {                         // tonight's or tomorrow's, from this week's shop: all at home; Need it = out of it
@@ -2272,13 +2510,14 @@ function needItems(r, use, gone) {
       it.buy = !!(k && r.value && (r.value.buys || []).indexOf(k) >= 0);
       if (it.buy) { it.move = gotIt; return it; }
       if (ask) return wanted();
-      it.move = k && at[k] ? function () { needAct(id, [homeOp(k, 'gone')], say + ' taken off what’s at home.', false); } : need;
+      it.move = k && (at[k] || there) && !usualOf(k) ? function () { gone(); } : need;
       return it;
     }
     var L = k ? (sh.dinners || []).filter(function (l) { return l.key === k; })[0] : null;
     if (L && !S.week.built && r.value && r.value.buys && r.value.buys.indexOf(k) < 0) L = null;   // at home for this dinner; a later one needs more
     if (L) {
       var others = L.for.filter(function (t) { return t !== r.title; }), st = L.status;
+      it.sure = S.week.built && st !== 'later' && !(st === 'removed' && L.paid == null);
       if (st === 'delivered' || (st === 'removed' && L.paid == null)) return it;                      // it came, or it was taken off
       if (/^(ordered|missed)$/.test(st)) { it.buy = true; return it; }
       var inTrolley = /^(trolley|waiting)$/.test(st) || (S.week.built && st === 'later'), e = (sh.edits || {})[L.ref];
@@ -2292,18 +2531,18 @@ function needItems(r, use, gone) {
         var off = (sh.other || []).concat(sh.dinners || []).filter(function (l) { return (l.key === k || l.why === k) && lineQty(l) === 0 && /^(trolley|waiting|later)$/.test(l.status); });
         if (S.week.built && !off.length) return need();        // none of it's in this shop: next week's, as for a dinner that's come (23 Dec 2026: "added to the list", and it was on none)
         off.forEach(function (l) { setQty(l, label, putBack(l)); });
-        needAct(id, [homeOp(k, 'gone')], label + ' added to the list.', false, function () { off.forEach(function (l) { setQty(l, label, 0); }); });
+        needAct(id, [homeOp(k, 'gone')], label + ' added to the list.', false, function () { off.forEach(function (l) { setQty(l, label, 0); }); }, null, tied(buyOver(k)));
       };
       return it;
     }
-    it.move = need;
+    it.move = there ? function () { gone(); } : need;
     return it;
   });
   items.forEach(function (it) {                     // changed a moment ago: what it costs, and whether it's at home, comes with the answer
     if (it.u.saving && (!it.key || it.u.as)) { it.buy = true; it.move = null; it.pending = true; }
   });
   items.forEach(function (it) {                     // moved a moment ago: shown where it's going
-    if (!flips.hasOwnProperty(it.id) || it.buy === !flips[it.id]) return;
+    if (it.sure || !flips.hasOwnProperty(it.id) || it.buy === !flips[it.id]) return;
     it.buy = !flips[it.id]; it.move = null; it.pending = true;
   });
   return items;
@@ -2316,7 +2555,7 @@ function dontNeed(L, k, label, off, others, inTrolley, saidHave, say, went) {
   // at home, the week's estimate stops buying it; in the trolley it stays, so the line is marked as not needed too
   var sets = inTrolley || !k || !off, e = ((S.shopping || {}).edits || {})[L.ref], was = e ? e.qty : null, un = function () { if (sets) setQty(L, label, was); };
   if (sets) setQty(L, label, off ? 0 : putBack(L));
-  if (k && (off || saidHave)) needAct(k, [homeOp(k, off ? 'have' : 'gone')], msg, off, un); else toast(msg, un);
+  if (k && (off || saidHave)) needAct(k, [homeOp(k, off ? 'have' : 'gone')], msg, off, un, null, [off ? bothOf(foundIt(k), unask({ k: k })) : buyOver(k), asItWas({ k: k })]); else toast(msg, un);
 }
 function fillNeed(nb, r, c) {
   c = cardNow(r.id, c);
