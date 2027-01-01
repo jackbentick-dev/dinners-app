@@ -647,20 +647,40 @@ function call(fn) {
 }
 // Ticks go together: the first at once, and all those made while it was away in the next trip (22 Dec 2026: ticking ten things
 // down a list was ten trips, each waiting for the last). Each keeps its own number, on the phone until it's answered.
-var waiting = [], trips = 0;
+var waiting = [], away = [], OVERDUE = 8000;      // away: the trips that are out, oldest first
 function together(x) {
-  return new Promise(function (res, rej) { waiting.push({ x: x, res: res, rej: rej }); if (!trips) goTogether(); });
+  return new Promise(function (res, rej) { waiting.push({ x: x, res: res, rej: rej }); if (away.length) overtake(); else goTogether(); });
+}
+// A trip that's been gone longer than an answer takes isn't waited for (1 Jan 2027: one tick had no answer for 55 seconds, with the rest in line behind it). What's been ticked since goes
+// now, after the ones that trip took: each is only ever done once (Code.gs inboxRows_), so nothing lands twice, or out of order
+function overtake() {
+  clearTimeout(overtake.t);
+  if (!waiting.length) return;
+  var left = away.length ? away[away.length - 1].at + OVERDUE - Date.now() : 0;
+  if (left > 0) overtake.t = setTimeout(overtake, left); else goTogether();
 }
 function goTogether() {
-  var l = waiting.splice(0, 40);
-  if (!l.length) return;
-  trips++;
-  var one = l.length === 1 ? l[0].x : null, end = function () { trips--; l.forEach(function (y) { outbox(y.x, false); }); };
-  post(one || { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: 'setMany', args: [l.map(function (y) { return [y.x.id, y.x.fn, y.x.args]; })] }).then(function (s) {
-    end(); hush(); l.forEach(function (y) { y.res(s); }); goTogether();
+  clearTimeout(overtake.t);
+  var old = [];
+  away.forEach(function (t) { t.l.forEach(function (y) { if (!y.done && old.indexOf(y) < 0) old.push(y); }); });
+  var more = waiting.splice(0, Math.max(0, 40 - old.length)), l = old.concat(more);
+  if (!more.length) return;
+  while (away.length > 1) away.shift().ask.quit();           // at most two are out: the last one may still be answered
+  var one = l.length === 1 ? l[0].x : null, trip = { l: l, at: Date.now(), ask: one || { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: 'setMany', args: [l.map(function (y) { return [y.x.id, y.x.fn, y.x.args]; })] } };
+  function mine() { away = away.filter(function (t) { return t !== trip; }); return l.filter(function (y) { return !y.done; }); }
+  function next() { if (away.length) overtake(); else goTogether(); }
+  away.push(trip);
+  post(trip.ask).then(function (s) {
+    var got = mine();
+    got.forEach(function (y) { y.done = true; outbox(y.x, false); });
+    away = away.filter(function (t) { if (t.l.some(function (y) { return !y.done; })) return true; t.ask.quit(); return false; });      // this answered for an older one too
+    hush(); got.forEach(function (y) { y.res(s); }); next();
   }, function (e) {                                    // one that's refused doesn't take the others with it: each is asked on its own
-    end(); if (e.refused && !one) l.forEach(function (y) { post(y.x).then(y.res, y.rej); }); else l.forEach(function (y) { y.rej(e); });
-    goTogether();
+    mine().forEach(function (y) {
+      if (e.refused && !one) { y.done = true; post(y.x).then(function (s) { outbox(y.x, false); y.res(s); }, function (f) { outbox(y.x, false); y.rej(f); }); }
+      else if (!away.some(function (t) { return t.l.indexOf(y) >= 0; })) { y.done = true; outbox(y.x, false); y.rej(e); }
+    });
+    next();
   });
 }
 // one answer for ten ticks is one redraw, not twenty
@@ -687,7 +707,7 @@ function google_(fn, args) {
 // once when the app comes back to the front or into signal, and whichever is answered first is the one: a slow answer isn't thrown
 // away (31 Dec 2026: any that took more than ten seconds was, and had to be asked for again from the start). A save has a number of its own, so the planner does it
 // once however often it's asked (Code.gs save_), and it's kept on the phone until it's answered, in case the app is closed.
-var GIVE = [10, 12, 20], REST = [1, 3, 10, 20];           // seconds: how long each try has before the next is thought of, and the rest before that goes; then the last of each
+var GIVE = [10, 12, 15], SOON = [1, 2, 4], REST = [1, 3, 10, 20];           // seconds: how long each try has before the next is thought of, and the rest before that goes; then the last of each
 var going = [];                                        // what's waiting for an answer
 function reach(send, most, missed) {
   return new Promise(function (res, rej) {
@@ -697,12 +717,12 @@ function reach(send, most, missed) {
     function miss(why, how) {
       clearTimeout(timer); me.how += how || (why ? 'b' : 't');
       if (most && me.tries >= most) return end(rej, new Error(why || (navigator.onLine === false ? 'You’re offline. Try again when you have signal.' : 'Couldn’t reach the planner. Try again in a moment.')));
-      timer = setTimeout(go, 1000 * REST[Math.min(me.tries, REST.length) - 1]);
+      var rest = how || why ? REST : SOON; timer = setTimeout(go, 1000 * rest[Math.min(me.tries, rest.length) - 1]);      // no answer: again soon. No signal, or the planner's busy: less and less often
       if (missed) missed(me.tries);
       showSaving();
     }
     function go() {
-      clearTimeout(timer); keep(1);
+      clearTimeout(timer); keep(2);
       var mine = new AbortController(), failed = function (why, how) {      // one that fails while the next is already on its way is only let go
         var i = out.indexOf(mine), last = i === out.length - 1; if (i < 0) return;
         out.splice(i, 1); if (last) miss(why, how);
@@ -715,6 +735,7 @@ function reach(send, most, missed) {
         end(res, j);
       }).catch(function () { failed('', 'x'); });
     }
+    me.quit = function () { end(function () {}); };             // what it asks is being asked in another
     going.push(me); go();
   });
 }
@@ -724,9 +745,9 @@ function post(x) {
   var body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id }), read = /^(get|fillHere)/.test(x.fn), me = null;
   function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
   return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
-    me = m; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn);
+    me = m; x.quit = m.quit; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn);
     return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
-  }, read ? 3 : 12).then(function (j) { slow('was answered on'); return answer(j, x); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
+  }, read ? 3 : 24).then(function (j) { slow('was answered on'); return answer(j, x); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
 }
 function answer(j, x) {
   if (x) outbox(x, false);
@@ -834,15 +855,15 @@ function actOver(f, p, msg, undo) {
 }
 var flying = 0;
 // a tap shows at once and is on the phone till it's answered, so saving is only worth a word when it's been a while: longer than Google often takes, but not for a button that's waiting on it
-// (31 Dec 2026: "Still trying to save…" came up on a pick that had already saved)
+// (31 Dec 2026: "Still trying to save…" came up on a pick that had already saved; 1 Jan 2027: and on ticks that only had to wait for an answer. A tick is on the phone, and goes by itself, so it's two minutes before that's said)
 function showSaving() {
   clearTimeout(showSaving.t);
   var el = document.getElementById('saving'), late = going.filter(function (g) { return g.save; });
   if (!flying && !edits.length && !late.length) { el.className = 'saving'; return; }
-  var from = late.length ? late[0].born : Date.now(), off = navigator.onLine === false, wait = off || !late.length || !late.every(function (g) { return g.shows; }) ? 5000 : 15000, at = from + wait, long = from + 40000, now = Date.now();
+  var from = late.length ? late[0].born : Date.now(), off = navigator.onLine === false, safe = !off && late.length && late.every(function (g) { return g.shows; }), wait = safe ? 120000 : 5000, at = from + wait, long = from + 40000, now = Date.now();
   if (now < at) el.className = 'saving';
   showSaving.t = setTimeout(function () {
-    el.textContent = off ? 'Saves when you’re back in signal' : Date.now() >= long ? 'Still trying to save…' : 'Saving…';
+    el.textContent = off ? 'Saves when you’re back in signal' : safe ? 'Not sent yet. It’s kept on your phone' : Date.now() >= long ? 'Still trying to save…' : 'Saving…';
     el.className = 'saving on';
     if (Date.now() < long) showSaving.t = setTimeout(showSaving, long - Date.now());
   }, Math.max(0, at - now));
