@@ -645,7 +645,7 @@ var tab = location.hash === '#shopping' ? 'shopping' : location.hash === '#recip
 // saves of one thing go one at a time, in the order they were made, so a late one never undoes a newer one
 var lanes = {};
 function call(fn) {
-  var args = Array.prototype.slice.call(arguments, 1), x = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: fn, args: args, at: Date.now() };
+  var args = Array.prototype.slice.call(arguments, 1), x = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: fn, args: args, at: Date.now(), week: S ? S.week.start : '' };
   if (/^get/.test(fn)) return API ? post(x) : google_(fn, args);
   if (API) outbox(x, true);
   return inLane(x);
@@ -653,6 +653,20 @@ function call(fn) {
 // Ticks go together: the first at once, and all those made while it was away in the next trip (22 Dec 2026: ticking ten things
 // down a list was ten trips, each waiting for the last). Each keeps its own number, on the phone until it's answered.
 var waiting = [], away = [], OVERDUE = 8000;      // away: the trips that are out, oldest first
+var TICK = /^(setItem|setHome|setChoice|setStandins|addRequest|undo)$/;
+// One that can't get out isn't given up on, and is kept when the app's closed (1 Jan 2027: one not sent in six hours was dropped without a word). By then it
+// goes with how old it is, in minutes, and its week: the planner sees whether it had got there, or it's too old to be true any more (Code.gs tooOld_)
+function aged(x) { var m = Math.round((Date.now() - x.at) / 6e4); return [x.id, x.fn, x.args].concat(m > 300 ? [m, x.week || ''] : []); }
+function trip(x) { return x.all ? ['setMany', [x.all.map(aged)]] : TICK.test(x.fn) && aged(x).length > 3 ? ['setMany', [[aged(x)]]] : [x.fn, x.args]; }
+// what never got there, said by name: it's for them to say again, if it still matters
+function unsaved(l) {
+  if (!l.length) return;
+  var OF = { setApproval: 'the approval', requestFill: 'filling the trolley', requestSlot: 'the delivery slot', setDinner: 'the dinner swap', moveDinners: 'the change of nights', setRecipe: 'the recipe change', setChoice: 'the product you picked', setStandins: 'what can go in instead' };
+  function of(fn, a) { return fn === 'undo' ? of.apply(null, (a[0] || [])[0] || ['', []]) : fn === 'setItem' || fn === 'addRequest' ? String(a[1]) : fn === 'setHome' ? a[4] || nameOf(String(a[0])) : OF[fn] || 'a change'; }
+  var names = l.map(function (x) { return of(x.fn, x.args); }).filter(function (n, i, all) { return all.indexOf(n) === i; }), at = new Date(l[0].at), days = Math.round((new Date(stampOf(new Date()).slice(0, 10)) - new Date(stampOf(at).slice(0, 10))) / 864e5);
+  if (names.length > 4) names = names.slice(0, 3).concat(names.length - 3 + ' more');
+  toast(cap(names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1]) + ' didn’t save ' + (!days ? 'earlier' : days === 1 ? 'yesterday' : days < 7 ? 'on ' + DAYS[(at.getDay() + 6) % 7] : 'last week') + '.', null, 9000);
+}
 function together(x) {
   return new Promise(function (res, rej) { waiting.push({ x: x, res: res, rej: rej }); if (away.length) overtake(); else goTogether(); });
 }
@@ -671,12 +685,13 @@ function goTogether() {
   var more = waiting.splice(0, Math.max(0, 40 - old.length)), l = old.concat(more);
   if (!more.length) return;
   while (away.length > 1) away.shift().ask.quit();           // at most two are out: the last one may still be answered
-  var one = l.length === 1 ? l[0].x : null, trip = { l: l, at: Date.now(), ask: one || { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: 'setMany', args: [l.map(function (y) { return [y.x.id, y.x.fn, y.x.args]; })] } };
-  function mine() { away = away.filter(function (t) { return t !== trip; }); return l.filter(function (y) { return !y.done; }); }
+  var one = l.length === 1 ? l[0].x : null, out = { l: l, at: Date.now(), ask: one || { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), fn: 'setMany', all: l.map(function (y) { return y.x; }) } };
+  function mine() { away = away.filter(function (t) { return t !== out; }); return l.filter(function (y) { return !y.done; }); }
   function next() { if (away.length) overtake(); else goTogether(); }
-  away.push(trip);
-  post(trip.ask).then(function (s) {
+  away.push(out);
+  post(out.ask).then(function (s) {
     var got = mine();
+    unsaved(got.filter(function (y) { return (s.old || []).indexOf(y.x.id) >= 0; }).map(function (y) { return y.x; }));
     got.forEach(function (y) { y.done = true; outbox(y.x, false); });
     away = away.filter(function (t) { if (t.l.some(function (y) { return !y.done; })) return true; t.ask.quit(); return false; });      // this answered for an older one too
     hush(); got.forEach(function (y) { y.res(s); }); next();
@@ -691,7 +706,7 @@ function goTogether() {
 // one answer for ten ticks is one redraw, not twenty
 function hush() { render.hush = true; setTimeout(function () { render.hush = false; if (render.due) { render.due = false; render(); } }, 0); }
 function inLane(x) {
-  if (API && /^(setItem|setHome|setChoice|setStandins|addRequest|undo)$/.test(x.fn)) return together(x);
+  if (API && TICK.test(x.fn)) return together(x);
   var go = function () { return API ? post(x) : google_(x.fn, x.args); }, idle = function () {}, a = x.args;
   var lane = /^set(Item|Home|Recipe)$/.test(x.fn) ? x.fn + ' ' + a[0] : 'week';
   var p = lanes[lane] ? lanes[lane].then(go) : go();
@@ -794,12 +809,12 @@ function restored(j, had) {              // had: what was here when it was asked
   return s;
 }
 function post(x) {
-  var read = /^(get|fillHere)/.test(x.fn), had = read ? null : HAD, body = JSON.stringify({ k: API.k, fn: x.fn, args: x.args, id: x.id, have: had ? marks(had) : undefined }), me = null;
+  var read = /^(get|fillHere)/.test(x.fn), had = read ? null : HAD, have = had ? marks(had) : undefined, me = null;
   function slow(how) { if (me) waited(me, x.fn + ' ' + how); }
   return reach(function (signal, n, m) {                // the first try still goes if the app is closed straight after
-    me = m; x.quit = m.quit; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn);
-    return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: n === 1, signal: signal });
-  }, read ? 3 : 24).then(function (j) { if (me) { me.took = j.took; if (!read && !j.error) timed(me, x.fn); } slow('was answered on'); return answer(j, x, had); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
+    me = m; x.quit = m.quit; m.shows = /^(set(Item|Home|Choice|Standins|Many|Recipe|Dinner)|moveDinners|addRequest|undo)$/.test(x.fn); var t = trip(x);
+    return fetch(planner(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: API.k, fn: t[0], args: t[1], id: x.id, have: have }), keepalive: n === 1, signal: signal });
+  }, read ? 3 : x.all || TICK.test(x.fn) ? Infinity : 24).then(function (j) { if (me) { me.took = j.took; if (!read && !j.error) timed(me, x.fn); } slow('was answered on'); return answer(j, x, had); }, function (e) { slow('gave up after'); outbox(x, false); throw e; });
 }
 function answer(j, x, had) {
   if (x) outbox(x, false);
@@ -865,13 +880,13 @@ function soaks(r, long) { return !r.soak ? '' : long ? ', after ' + (r.soak === 
 function startBy(m) { var t = 1080 - Math.ceil(m / 30) * 30, h = Math.floor(t / 60); return (h % 12 || 12) + (t % 60 ? ':' + t % 60 : '') + (h < 12 ? 'am' : 'pm'); }      // to eat at 6
 function joinDots(parts) { return parts.filter(Boolean).join(DOT); } var DOT = '\u00a0· ';      // held to what's before it, so a line never starts with one
 
-function toast(msg, undo) {
+function toast(msg, undo, ms) {
   var t = document.getElementById('toast');
   t.textContent = '';
   add(t, h('span', null, msg));
   if (undo) add(t, h('button', { type: 'button', onclick: function () { t.className = 'toast'; undo(); } }, 'Undo'));
   t.className = 'toast on';
-  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, Math.max(undo ? 5500 : 3800, 75 * msg.length));      // long enough to read
+  clearTimeout(toast.t); toast.t = setTimeout(function () { t.className = 'toast'; }, Math.max(ms || (undo ? 5500 : 3800), 75 * msg.length));      // long enough to read
 }
 function act(p, msg, undo) {
   // nothing is greyed out or locked while it saves (19 Dec 2026): only the button just tapped waits, so it can't go twice; a tick in a thing's sheet can go back at once
@@ -1433,7 +1448,7 @@ function approvePanel() {                             // one approval for the ho
 
 // What the week's shop comes to and how many things are in it: the same sums as the Shopping tab (22 Dec 2026: the button
 // that fills a $400 trolley sat under "5 dinners, about $136")
-function lineOff(l) { return !!l.key && flips[l.key] === true && !S.week.built; }          // Don't need, tapped a moment ago. Once it's filled, what's in there is in there
+function lineOff(l) { return !!l.key && flips[l.key] === true && !S.week.built && !/early/.test(l.why); }          // Don't need, tapped a moment ago. Once it's filled, what's in there is in there; and one bought early is for its price, whatever's at home
 function planOf(l) { var e = (S.shopping.edits || {})[l.ref]; return l.off ? 0 : l.plan != null && e && e.qty != null ? l.plan : l.qty; }
 function buyQty(l) { var e = (S.shopping.edits || {})[l.ref]; return l.next ? l.qty : lineOff(l) ? 0 : e && e.qty != null ? e.qty : planOf(l); }
 // "500g", "2 × 500g", "2 bunches", "3 of them"; and nothing for one loose thing, which Coles calls "1 each"
@@ -2770,21 +2785,23 @@ function costAs(r, k) {                                // its share of this dinn
 function asBought(ls) {
   var x = S.opts || {}, seen = {};
   return !x.off || S.week.built || !Object.keys(turning).length ? ls : ls.map(function (l) {
-    var k = buyKey(l), t = turning[k], list = optsFor(k) || [], own = t && !t.why && t.pic !== t.to, o = t && pickOf(k), it = l.ours || [], mine = function (id) { return list.some(function (y, i) { return y[0] === id && (!i || (y[5] || {}).m === 1); }); }, many = function (n, r) { return Math.max(1, Math.floor(n / (r || 1) + 0.5)); }, n, each, usual, low;
+    var k = buyKey(l), t = turning[k], list = optsFor(k) || [], own = t && !t.why && t.pic !== t.to, o = t && pickOf(k), it = l.ours || [], mine = function (id) { return list.some(function (y, i) { return y[0] === id && (!i || (y[5] || {}).m === 1); }); }, many = function (n, r) { return Math.max(1, Math.floor(n / (r || 1) + 0.5)); }, alone = l.alone ? +(/\d+/.exec(l.alone) || [1])[0] : 0, n, each, usual, low;      // alone: how many if it weren't on special (Code.gs asPicked_)
     if (!t || (!t.turns && !(l.waits && t.to !== '0')) || l.own != null) return l;
     if (seen[k]) return null;
+    if (l.key && /early/.test(l.why)) return (l.pic || l.ref) === t.pic ? Object.assign({ sure: 1 }, l) : null;      // bought ahead for this one's price, not another's
     if ((!l.waits && (l.pic || l.ref) === t.pic && t.to === ((S.chose || {})[k] || '0')) || (own && l.ours == null && (l.key || !l.pic || mine(l.pic)))) return Object.assign({ sure: 1 }, l);      // as it was
     if (own && l.ours == null) return l;
     if (own) o = list.filter(function (y) { return y[0] === (l.key ? (l.ours || [])[0] : (list[0] || [])[0]); })[0];
     if (!o || (x.out || []).indexOf(o[0]) >= 0) return l;
     if (l.key) n = own ? l.ours[1] : (l.takes || {})[o[0]] || 1;
-    else n = own ? it[0] : many(it[0] || (l.off && l.n) || l.qty, (o[5] || {}).r == null ? 1 : o[5].r);      // one of the usual things (Code.gs many_)
+    else n = own ? alone || it[0] : many(alone || it[0] || (l.off && l.n) || l.qty, (o[5] || {}).r == null ? 1 : o[5].r);      // one of the usual things (Code.gs many_)
     seen[k] = l.key ? 1 : 0;
     usual = (x.usual || {})[o[0]] != null ? x.usual[o[0]] : o[3]; l = Object.assign({}, l, { sure: 1, instead: undefined, swapped: undefined });
     if (l.key) Object.assign(l, { ref: o[0], pic: '', name: o[1].toLowerCase(), size: o[2].toLowerCase(), qty: n, plan: n });
     else {
       l.pic = o === list[0] ? '' : o[0]; l.name = own || o === list[0] ? it[1] || l.name : l.name.replace(/ \([^)]*\)$/, '');      // "Greek yoghurt (Procal)" is only ours
-      if (l.waits && !own) { l.off = l.waits = undefined; l.why = l.why.replace(/; about \S+ on special$/, ''); }          // nobody waits for a special on what they've picked, and ours waits again
+      if (/^no/.test(l.alone)) { l.off = true; l.qty = 1; l.why = l.why.replace(/^due (.*), bought early/, 'next due $1'); }
+      else if (l.waits && !own) { l.off = l.waits = undefined; l.why = l.why.replace(/; about \S+ on special$/, ''); }          // nobody waits for a special on what they've picked, and ours waits again
       else if (own && it[2]) { l.off = l.waits = true; l.qty = 1; l.why += '; about ' + it[2] + ' on special'; }
       if (l.off) l.n = n > 1 ? n : undefined; else { l.qty = n; if (l.plan != null) l.plan = n; } }
     each = eachOf(o, l.key ? n : buyQty(l) || l.qty || 1); l.each = Math.round(each * 100) / 100; low = (x.low || {})[o[0]];
@@ -3415,7 +3432,7 @@ function load() {
     load.on = false;
     if (me) waited(me, 'the week loaded on');
     tellWoes();
-    function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : k === 'heard' ? undefined : v; }); }
+    function key(x) { return JSON.stringify(x, function (k, v) { return k === 'now' ? String(v).slice(0, 13) : k === 'asOf' ? 0 : k === 'heard' || k === 'old' ? undefined : v; }); }
     var was = offline, same = base && key(s) === key(base), before = S;  // the same, give or take the minute: leave the screen be, but for a banner to take down
     if ((take(s) && !same) || was) render();           // unless a tap's answer got here first, and is newer
     if (before && busyShop(before) && S.week.built && !before.week.built && (reading || tab === 'recipes')) toast('The trolley’s ready.');      // the shop's card says it on the other screens
@@ -3461,8 +3478,8 @@ if (API) try {                                       // open instantly on the la
   var kept = localStorage.getItem('dinners-state'), saved = JSON.parse(kept || 'null');
   if (saved && saved.who) { base = S = onDay(saved, stampOf(new Date())); render(); HAD = parted(JSON.parse(kept)); }
 } catch (e) { /* no saved state */ }
-// saves made just before the app was last closed, and never answered
-if (API) outbox().forEach(function (x) { if (Date.now() - x.at < 216e5) act(inLane(x), null); else outbox(x, false); });
+// saves made before the app was last closed, and never answered. A tick goes for days; what somebody presses a button for isn't done by itself hours later
+if (API) unsaved(outbox().filter(function (x) { var go = Date.now() - x.at < (TICK.test(x.fn) ? 6048e5 : 216e5); if (go) act(inLane(x), null); else outbox(x, false); return !go; }));
 document.addEventListener('visibilitychange', function () { if (document.hidden) return; touched = 0; swap(); newest(); textSize(); hurry(); if (!sheetFor) load(); });
 document.addEventListener('touchstart', function () { /* iPhone: rows and buttons only show they're pressed once the page listens for touches */ }, { passive: true });
 window.addEventListener('online', function () { hurry(); load(); });             // back in signal: the week as it is now
